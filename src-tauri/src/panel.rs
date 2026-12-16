@@ -302,7 +302,8 @@ pub fn send_mica_wallpaper(app: &App) {
                 Ok(bytes) => {
                     let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { "image/png" } else { "image/jpeg" };
                     let data = format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
-                    app.emit("mica-wallpaper-create", json!({ "path": data, "size": size }));
+                    // Only the panel makes the blurred image. Do not copy megabytes to other windows.
+                    app.emit_to(PANEL_LABEL, "mica-wallpaper-create", json!({ "path": data, "size": size }));
                 }
                 Err(_) => MICA.lock().busy = false,
             }

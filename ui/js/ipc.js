@@ -3,6 +3,7 @@
 // ipc.on(channel, cb) listens to events that Rust sends to all windows.
 (function () {
   const tauri = window.__TAURI__;
+  const pending = [];
   window.ttIpc = {
     send(channel, data) {
       return tauri.core
@@ -10,7 +11,14 @@
         .catch((e) => console.error("ipc_send", channel, e));
     },
     on(channel, cb) {
-      return tauri.event.listen(channel, (e) => cb(e, e.payload));
+      const p = tauri.event.listen(channel, (e) => cb(e, e.payload));
+      pending.push(p);
+      return p;
+    },
+    /** Resolves when all listeners so far are registered. Send first requests after this,
+     *  or an answer can arrive before its listener and be lost. */
+    ready() {
+      return Promise.all(pending);
     },
   };
   // Send script errors to the main process log.

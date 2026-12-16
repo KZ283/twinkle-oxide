@@ -116,7 +116,10 @@ fn on_menu_event(id: &str) {
     let a = get_app();
     match id {
         "refresh" => a.refresh_monitors_async(true, true),
-        "settings" => crate::app::ipc_send("open-settings".into(), None),
+        // Build the web view off the UI thread: window creation in an event handler can block it.
+        "settings" => {
+            std::thread::spawn(|| crate::settings_window::open(get_app()));
+        }
         "quit" => a.quit(),
         "debug-restart-panel" => panel::restart_panel(a),
         "debug-hide-panel" => panel::show_panel(a, false),

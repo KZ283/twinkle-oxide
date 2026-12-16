@@ -125,6 +125,11 @@ impl App {
         let _ = self.handle.emit(event, payload);
     }
 
+    /// Send an event to one window only.
+    pub fn emit_to(&self, label: &str, event: &str, payload: impl serde::Serialize + Clone) {
+        let _ = self.handle.emit_to(label, event, payload);
+    }
+
     pub fn set_is_refreshing(&self, v: bool) {
         self.is_refreshing.store(v, Ordering::SeqCst);
         self.emit("isRefreshing", v);
@@ -774,6 +779,48 @@ impl App {
     }
 }
 
+/// Open a file in Notepad, as the original does (`notepad.exe "<path>"`).
+/// The path goes in as one quoted parameter, not into a command line string.
+pub fn open_in_notepad(path: &std::path::Path) {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let p = path.to_string_lossy();
+    // Windows paths cannot hold a quote, so the quoting cannot break.
+    if p.contains('"') {
+        return;
+    }
+    let exe = crate::util::wide("notepad.exe");
+    let params = crate::util::wide(&format!("\"{p}\""));
+    let op = crate::util::wide("open");
+    unsafe {
+        ShellExecuteW(None, PCWSTR(op.as_ptr()), PCWSTR(exe.as_ptr()), PCWSTR(params.as_ptr()), PCWSTR::null(), SW_SHOWNORMAL);
+    }
+}
+
+impl App {
+    /// `save-report`: write the monitor list and the settings to a text file next to the
+    /// settings file. The secret keys are left out. Returns the file path.
+    pub fn save_report(&self) -> Option<std::path::PathBuf> {
+        let mut settings = self.settings.get();
+        if let Some(o) = settings.as_object_mut() {
+            for k in ["uuid", "udpKey"] {
+                o.remove(k);
+            }
+        }
+        let report = json!({
+            "app": format!("Twinkle Tray (Rust) {}", env!("CARGO_PKG_VERSION")),
+            "monitors": self.monitors.lock().clone(),
+            "settings": settings,
+        });
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+        let path = crate::settings::settings_path().parent()?.join(format!("tt-report-{ms}.txt"));
+        let text = serde_json::to_string_pretty(&report).ok()?;
+        crate::util::write_atomic(&path, text).ok()?;
+        Some(path)
+    }
+}
+
 /// Open a file or URL with the shell.
 pub fn shell_open(target: &str) {
     use windows::core::PCWSTR;
@@ -821,28 +868,84 @@ fn ipc_vcp_code(v: Option<&Value>) -> Option<u32> {
     (0..=0xFF).contains(&code).then_some(code as u32)
 }
 
-/// Setting keys that the UI may write but that have no default value.
-const EXTRA_SETTING_KEYS: &[(&str, u8)] = &[("linkedLevelsActive", 1)];
-/// Setting keys that only the app itself writes.
-const PROTECTED_SETTING_KEYS: &[&str] = &["uuid", "udpKey", "settingsVer", "settingsBuild", "analytics"];
+/// Setting keys that the UI may write but that have no default value (all are booleans).
+const EXTRA_SETTING_KEYS: &[&str] = &[
+    "linkedLevelsActive", "disableThemeChanges", "disablePowerNotifications", "reloadTray",
+    "reloadFlyout", "useTaskbarRegistry",
+];
+/// Setting keys that only the app itself writes. The UDP keys are here because the port has no
+/// UDP server: a web view must not be able to switch on remote commands.
+const PROTECTED_SETTING_KEYS: &[&str] = &[
+    "uuid", "udpKey", "settingsVer", "settingsBuild", "analytics", "udpEnabled", "udpRemote",
+    "udpPortStart", "udpPortActive", "isWin11", "lastDetectedDDCCIMethod", "autoDisabledWMI",
+];
+/// Numeric settings and their allowed range.
+const SETTING_RANGES: &[(&str, f64, f64)] = &[
+    ("updateInterval", 100.0, 2000.0),
+    ("hotkeyPercent", 1.0, 100.0),
+    ("scrollShortcutAmount", 1.0, 100.0),
+    ("scrollFlyoutAmount", 1.0, 10.0),
+    ("checkVCPWaitMS", 0.0, 200.0),
+    ("detectIdleTimeMinutes", 0.0, 600.0),
+    ("detectIdleTimeSeconds", 0.0, 600.0),
+    ("idleRestoreSeconds", 0.0, 60.0),
+    ("wakeRestoreSeconds", 0.0, 60.0),
+    ("hardwareRestoreSeconds", 0.0, 60.0),
+    ("adjustmentTimeLatitude", -90.0, 90.0),
+    ("adjustmentTimeLongitude", -180.0, 180.0),
+    ("ddcPowerOffValue", 4.0, 6.0),
+];
+/// String settings that take one of a fixed set of values.
+const SETTING_CHOICES: &[(&str, &[&str])] = &[
+    ("theme", &["default", "dark", "light"]),
+    ("windowsStyle", &["system", "win10", "win11"]),
+    ("icon", &["icon", "mdl2", "fluent"]),
+    ("sleepAction", &["none", "ps", "ddcci", "ps_ddcci"]),
+    ("defaultOverlayType", &["disabled", "safe", "aggressive"]),
+    ("adjustmentTimeSpeed", &["slowest", "slow", "normal", "faster", "fastest", "instant"]),
+    ("preferredDDCCIMethod", &["auto", "fast", "accurate", "no-validation", "legacy"]),
+    ("branch", &["master", "beta"]),
+];
+/// The most bytes one settings message may hold (the whole settings file is about 4 KB).
+const MAX_SETTINGS_MESSAGE: usize = 256 * 1024;
+/// The longest plain string setting.
+const MAX_SETTING_STRING: usize = 256;
 
 /// Only setting keys that the app knows, with the JSON type of their default.
 /// Unknown keys, protected keys and values of the wrong type from a web view are dropped.
+/// Number fields from `<input type="number">` arrive as strings: they become numbers here.
 fn filter_settings(new: Map<String, Value>) -> Map<String, Value> {
     let defaults = crate::settings::default_settings();
     new.into_iter()
-        .filter(|(k, v)| {
+        .filter_map(|(k, v)| {
             if PROTECTED_SETTING_KEYS.contains(&k.as_str()) {
-                return false;
+                return None;
             }
-            if let Some((_, kind)) = EXTRA_SETTING_KEYS.iter().find(|(name, _)| name == k) {
-                return json_kind(v) == *kind;
+            if EXTRA_SETTING_KEYS.contains(&k.as_str()) {
+                return v.is_boolean().then_some((k, v));
             }
-            match defaults.get(k) {
-                // The original uses `false` and null as "not set", so those defaults accept any type.
-                Some(d) => d.is_null() || *d == Value::Bool(false) || json_kind(d) == json_kind(v),
-                None => false,
+            let d = defaults.get(&k)?;
+            let mut v = v;
+            if d.is_number() {
+                if let Value::String(s) = &v {
+                    let n: f64 = s.trim().parse().ok()?;
+                    v = serde_json::Number::from_f64(n).map(Value::Number)?;
+                }
             }
+            if let Some((_, min, max)) = SETTING_RANGES.iter().find(|(name, ..)| *name == k) {
+                ipc_num(Some(&v), *min, *max)?;
+            }
+            if let Some((_, choices)) = SETTING_CHOICES.iter().find(|(name, _)| *name == k) {
+                if !choices.contains(&v.as_str()?) {
+                    return None;
+                }
+            }
+            if v.as_str().is_some_and(|s| s.len() > MAX_SETTING_STRING) {
+                return None;
+            }
+            // The original uses `false` and null as "not set", so those defaults accept any type.
+            let type_ok = d.is_null() || *d == Value::Bool(false) || json_kind(d) == json_kind(&v);
+            type_ok.then_some((k, v))
         })
         .collect()
 }
@@ -858,13 +961,34 @@ fn json_kind(v: &Value) -> u8 {
     }
 }
 
+/// Channels that only one window may send. Other channels are open to all app windows.
+fn channel_allowed(label: &str, channel: &str) -> bool {
+    const PANEL_ONLY: &[&str] = &[
+        "panel-height", "panel-hidden", "blur-panel", "show-acrylic", "mica-wallpaper-data",
+        "mica-wallpaper-same", "sleep-displays", "sleep-display", "apply-last-known-monitors",
+    ];
+    const SETTINGS_ONLY: &[&str] = &[
+        "windowMinimize", "windowToggleMaximize", "windowClose", "windowStartDrag", "settings-ready",
+        "sendSettingsWindowPos", "reset-settings", "open-settings-file", "save-report",
+        "flush-vcp-cache", "get-window-history", "app-info",
+    ];
+    if PANEL_ONLY.contains(&channel) {
+        label == panel::PANEL_LABEL
+    } else if SETTINGS_ONLY.contains(&channel) {
+        label == crate::settings_window::SETTINGS_LABEL
+    } else {
+        true
+    }
+}
+
 /// The single IPC entry point. `window.ttIpc.send(channel, data)` in the web UI calls this.
 /// It runs on a worker thread (async), so a slow handler does not block the UI thread.
+/// Tauri gives the calling window, so a channel can be limited to the window that needs it.
 #[tauri::command(async)]
-pub fn ipc_send(channel: String, data: Option<Value>) {
+pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Option<Value>) {
     let a = app().clone();
     let data = data.unwrap_or(Value::Null);
-    if channel.len() > 64 {
+    if channel.len() > 64 || !channel_allowed(webview_window.label(), &channel) {
         return;
     }
     #[cfg(debug_assertions)]
@@ -874,6 +998,9 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
     match channel.as_str() {
         "request-localization" => a.emit("localization-updated", a.localization.lock().clone()),
         "send-settings" => {
+            if data.to_string().len() > MAX_SETTINGS_MESSAGE {
+                return;
+            }
             let new = data.get("newSettings").and_then(Value::as_object).cloned().unwrap_or_default();
             let new = filter_settings(new);
             if new.is_empty() {
@@ -892,10 +1019,30 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
             a.settings.reset();
             a.process_settings(&Map::new(), true);
         }
-        "open-settings-file" | "open-settings" => {
-            // Phase 1: the settings window is not ported yet. Open the settings file.
+        "open-settings" => crate::settings_window::open(&a),
+        "open-settings-file" => {
             a.settings.save_now();
-            shell_open(&crate::settings::settings_path().to_string_lossy());
+            open_in_notepad(&crate::settings::settings_path());
+        }
+        "settings-ready" => crate::settings_window::on_ready(&a),
+        "sendSettingsWindowPos" => crate::settings_window::send_bounds(&a),
+        "windowMinimize" | "windowToggleMaximize" | "windowClose" | "windowStartDrag" => {
+            crate::settings_window::window_command(&webview_window, &channel)
+        }
+        "app-info" => a.emit_to(
+            crate::settings_window::SETTINGS_LABEL,
+            "app-info",
+            json!({
+                "version": env!("CARGO_PKG_VERSION"),
+                "settingsPath": crate::settings::settings_path().to_string_lossy(),
+            }),
+        ),
+        // The window history feeds app profiles, which come later in phase 2.
+        "get-window-history" => a.emit_to(crate::settings_window::SETTINGS_LABEL, "window-history", json!([])),
+        "save-report" => {
+            if let Some(path) = a.save_report() {
+                open_in_notepad(&path);
+            }
         }
         "request-colors" => {
             a.send_accent();
@@ -1039,5 +1186,39 @@ mod tests {
         let out = filter_settings(input.as_object().unwrap().clone());
         let keys: Vec<&str> = out.keys().map(String::as_str).collect();
         assert_eq!(keys, ["theme", "linkedLevelsActive", "overrideTaskbarPosition"]);
+    }
+
+    #[test]
+    fn settings_filter_checks_ranges_choices_and_number_strings() {
+        let input = json!({
+            "adjustmentTimeLatitude": "45.5",
+            "adjustmentTimeLongitude": "200",
+            "updateInterval": 999999,
+            "checkVCPWaitMS": "abc",
+            "theme": "evil",
+            "sleepAction": "ps_ddcci",
+            "udpEnabled": true,
+            "language": "x".repeat(300),
+            "disableThemeChanges": true,
+            "reloadTray": "yes"
+        });
+        let out = filter_settings(input.as_object().unwrap().clone());
+        assert_eq!(out.get("adjustmentTimeLatitude"), Some(&json!(45.5)));
+        assert_eq!(out.get("sleepAction"), Some(&json!("ps_ddcci")));
+        assert_eq!(out.get("disableThemeChanges"), Some(&json!(true)));
+        assert_eq!(out.len(), 3, "{out:?}");
+    }
+
+    #[test]
+    fn channels_are_limited_to_their_window() {
+        assert!(channel_allowed("panel", "panel-height"));
+        assert!(!channel_allowed("settings", "panel-height"));
+        assert!(!channel_allowed("settings", "sleep-displays"));
+        assert!(channel_allowed("settings", "windowClose"));
+        assert!(!channel_allowed("panel", "windowClose"));
+        assert!(!channel_allowed("panel", "reset-settings"));
+        assert!(!channel_allowed("intro", "save-report"));
+        assert!(channel_allowed("settings", "send-settings"));
+        assert!(channel_allowed("panel", "send-settings"));
     }
 }

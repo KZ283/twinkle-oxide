@@ -7,6 +7,7 @@ pub mod backend;
 pub mod localization;
 pub mod panel;
 pub mod settings;
+pub mod settings_window;
 pub mod startup;
 pub mod theme;
 pub mod tray;
