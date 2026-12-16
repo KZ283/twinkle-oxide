@@ -54,7 +54,12 @@ loses focus.
 
 ## Performance
 
-- Release build: one 4.5 MB exe (LTO, `opt-level = "s"`, stripped, `panic = "abort"`).
+See [bench/README.md](bench/README.md) for the speed comparison with the original. Summary:
+the refresh when the panel opens is 2.2x faster (170 ms to 78 ms), the monitor backend starts
+in 0.1 ms in place of 85 ms, and DDC/CI operations are 1.1–1.2x faster (the monitor sets the
+limit there).
+
+- Release build: one 5.6 MB exe (LTO, `opt-level = 3`, stripped, `panic = "abort"`).
 - The monitor worker blocks while idle and merges fast slider moves into one DDC/CI write.
 - The known-displays file is saved 3 s after the last change, with one timer thread at most.
 - The panel sync timer stops while the panel is hidden.
@@ -64,7 +69,7 @@ Idle measurement on the development PC (60 s, panel hidden, release build):
 
 | | Rust port | Original (Electron) |
 |---|---|---|
-| Disk size | 4.5 MB exe + WebView2 (part of Windows) | 297 MB |
+| Disk size | 5.6 MB exe + WebView2 (part of Windows) | 297 MB |
 | Working set | 57–108 MB | 90 MB |
 | Private memory | 227 MB | 221 MB |
 | CPU of the app process | 0.00 s | — |

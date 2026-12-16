@@ -1,0 +1,347 @@
+﻿{
+    "date":  "2026-12-16",
+    "rounds":  20,
+    "runs":  3,
+    "machine":  {
+                    "cpu":  "AMD Ryzen 5 7500F 6-Core Processor",
+                    "cores":  12,
+                    "memoryGB":  15.6,
+                    "os":  "Microsoft Windows 11 Home 10.0.26300",
+                    "ddcMonitors":  1,
+                    "rust":  "rustc 1.100.1 (20ddd0171 2026-11-25)",
+                    "original":  {
+                                     "electron":  "39.2.7",
+                                     "node":  "22.21.1",
+                                     "v8":  "14.2.231.21-electron.0"
+                                 }
+                },
+    "original":  [
+                     {
+                         "runtime":  {
+                                         "electron":  "39.2.7",
+                                         "node":  "22.21.1",
+                                         "v8":  "14.2.231.21-electron.0"
+                                     },
+                         "backendStart":  85.01310000009835,
+                         "startupTest":  false,
+                         "refreshFirst":  2802.2423000000417,
+                         "refreshPanelOpen":  {
+                                                  "n":  20,
+                                                  "min":  159.3245000001043,
+                                                  "median":  170.52840000018477,
+                                                  "p95":  171.09059999883175,
+                                                  "mean":  169.86583500010892
+                                              },
+                         "refreshFull":  {
+                                             "n":  5,
+                                             "min":  417.58569999970496,
+                                             "median":  428.9487999994308,
+                                             "p95":  959.1366000007838,
+                                             "mean":  634.765700000152
+                                         },
+                         "ddcMonitors":  1,
+                         "ddcRead":  {
+                                         "n":  20,
+                                         "min":  84.51510000042617,
+                                         "median":  92.90010000020266,
+                                         "p95":  356.1553000006825,
+                                         "mean":  150.5805050002411
+                                     },
+                         "ddcWriteRead":  {
+                                              "n":  20,
+                                              "min":  154.07109999842942,
+                                              "median":  155.04970000125468,
+                                              "p95":  155.5003999993205,
+                                              "mean":  154.9917099999264
+                                          },
+                         "capsParse":  {
+                                           "iterations":  20000,
+                                           "codes":  47,
+                                           "usPerOp":  8.727235000021755
+                                       },
+                         "settingsParse":  {
+                                               "iterations":  20000,
+                                               "bytes":  3371,
+                                               "usPerOp":  4.0476100000552835
+                                           }
+                     },
+                     {
+                         "runtime":  {
+                                         "electron":  "39.2.7",
+                                         "node":  "22.21.1",
+                                         "v8":  "14.2.231.21-electron.0"
+                                     },
+                         "backendStart":  86.13969999924302,
+                         "startupTest":  false,
+                         "refreshFirst":  4589.675400000066,
+                         "refreshPanelOpen":  {
+                                                  "n":  20,
+                                                  "min":  160.57400000095367,
+                                                  "median":  170.37280000001192,
+                                                  "p95":  171.71550000086427,
+                                                  "mean":  169.9282349999994
+                                              },
+                         "refreshFull":  {
+                                             "n":  5,
+                                             "min":  418.2447999995202,
+                                             "median":  418.51050000078976,
+                                             "p95":  427.9997999984771,
+                                             "mean":  420.34283999986945
+                                         },
+                         "ddcMonitors":  1,
+                         "ddcRead":  {
+                                         "n":  20,
+                                         "min":  87.17799999937415,
+                                         "median":  93.9371000006795,
+                                         "p95":  338.9615000002086,
+                                         "mean":  166.3802300002426
+                                     },
+                         "ddcWriteRead":  {
+                                              "n":  20,
+                                              "min":  154.50720000080764,
+                                              "median":  155.03419999964535,
+                                              "p95":  155.57420000061393,
+                                              "mean":  155.00736000007018
+                                          },
+                         "capsParse":  {
+                                           "iterations":  20000,
+                                           "codes":  47,
+                                           "usPerOp":  8.875024999957532
+                                       },
+                         "settingsParse":  {
+                                               "iterations":  20000,
+                                               "bytes":  3371,
+                                               "usPerOp":  4.1232799999415874
+                                           }
+                     },
+                     {
+                         "runtime":  {
+                                         "electron":  "39.2.7",
+                                         "node":  "22.21.1",
+                                         "v8":  "14.2.231.21-electron.0"
+                                     },
+                         "backendStart":  82.92699999921024,
+                         "startupTest":  false,
+                         "refreshFirst":  6830.286900000647,
+                         "refreshPanelOpen":  {
+                                                  "n":  20,
+                                                  "min":  168.64169999957085,
+                                                  "median":  171.0012000016868,
+                                                  "p95":  597.9018999990076,
+                                                  "mean":  257.4188499999233
+                                              },
+                         "refreshFull":  {
+                                             "n":  5,
+                                             "min":  418.6952999997884,
+                                             "median":  423.4238000009209,
+                                             "p95":  429.0825999993831,
+                                             "mean":  423.56314000040294
+                                         },
+                         "ddcMonitors":  1,
+                         "ddcRead":  {
+                                         "n":  20,
+                                         "min":  87.125,
+                                         "median":  93.01779999956489,
+                                         "p95":  93.13730000145733,
+                                         "mean":  191.04279500013217
+                                     },
+                         "ddcWriteRead":  {
+                                              "n":  20,
+                                              "min":  154.65240000002086,
+                                              "median":  155.58070000074804,
+                                              "p95":  2417.1256000008434,
+                                              "mean":  803.9728150000795
+                                          },
+                         "capsParse":  {
+                                           "iterations":  20000,
+                                           "codes":  47,
+                                           "usPerOp":  8.798309999983758
+                                       },
+                         "settingsParse":  {
+                                               "iterations":  20000,
+                                               "bytes":  3371,
+                                               "usPerOp":  4.187609999999404
+                                           }
+                     }
+                 ],
+    "originalWithStartupTest":  {
+                                    "runtime":  {
+                                                    "electron":  "39.2.7",
+                                                    "node":  "22.21.1",
+                                                    "v8":  "14.2.231.21-electron.0"
+                                                },
+                                    "backendStart":  24173.70119999908,
+                                    "startupTest":  true,
+                                    "refreshFirst":  7496.634500000626,
+                                    "refreshPanelOpen":  {
+                                                             "n":  20,
+                                                             "min":  168.45999999903142,
+                                                             "median":  170.72030000016093,
+                                                             "p95":  172.1195000000298,
+                                                             "mean":  171.24255499998108
+                                                         },
+                                    "refreshFull":  {
+                                                        "n":  5,
+                                                        "min":  418.341099999845,
+                                                        "median":  3652.6497999988496,
+                                                        "p95":  7092.506599999964,
+                                                        "mean":  3143.7167399998752
+                                                    },
+                                    "ddcMonitors":  1,
+                                    "ddcRead":  {
+                                                    "n":  20,
+                                                    "min":  92.63730000145733,
+                                                    "median":  93.47479999996722,
+                                                    "p95":  1007.3834000006318,
+                                                    "mean":  313.3686700001359
+                                                },
+                                    "ddcWriteRead":  {
+                                                         "n":  20,
+                                                         "min":  154.70039999857545,
+                                                         "median":  155.07129999995232,
+                                                         "p95":  155.54609999991953,
+                                                         "mean":  155.10443499982358
+                                                     },
+                                    "capsParse":  {
+                                                      "iterations":  20000,
+                                                      "codes":  47,
+                                                      "usPerOp":  8.779695000033826
+                                                  },
+                                    "settingsParse":  {
+                                                          "iterations":  20000,
+                                                          "bytes":  3371,
+                                                          "usPerOp":  4.1316200000233945
+                                                      }
+                                },
+    "rust":  [
+                 {
+                     "backendStart":  0.1172,
+                     "refreshFirst":  5081.2189,
+                     "refreshPanelOpen":  {
+                                              "n":  20,
+                                              "min":  76.3529,
+                                              "median":  78.3334,
+                                              "p95":  93.24770000000001,
+                                              "mean":  83.18263
+                                          },
+                     "refreshFull":  {
+                                         "n":  5,
+                                         "min":  325.0786,
+                                         "median":  325.8196,
+                                         "p95":  335.2153,
+                                         "mean":  327.55738
+                                     },
+                     "ddcMonitors":  1,
+                     "ddcRead":  {
+                                     "n":  20,
+                                     "min":  77.1511,
+                                     "median":  77.5339,
+                                     "p95":  78.0217,
+                                     "mean":  77.669255
+                                 },
+                     "ddcWriteRead":  {
+                                          "n":  20,
+                                          "min":  139.0339,
+                                          "median":  139.5452,
+                                          "p95":  140.0445,
+                                          "mean":  139.547905
+                                      },
+                     "capsParse":  {
+                                       "iterations":  20000,
+                                       "codes":  47,
+                                       "usPerOp":  4.32865
+                                   },
+                     "settingsParse":  {
+                                           "iterations":  20000,
+                                           "bytes":  3371,
+                                           "usPerOp":  11.19875
+                                       }
+                 },
+                 {
+                     "backendStart":  0.1053,
+                     "refreshFirst":  2518.8435999999997,
+                     "refreshPanelOpen":  {
+                                              "n":  20,
+                                              "min":  77.1712,
+                                              "median":  90.4523,
+                                              "p95":  94.5544,
+                                              "mean":  86.47910500000002
+                                          },
+                     "refreshFull":  {
+                                         "n":  5,
+                                         "min":  325.2519,
+                                         "median":  335.3947,
+                                         "p95":  348.3829,
+                                         "mean":  336.0692
+                                     },
+                     "ddcMonitors":  1,
+                     "ddcRead":  {
+                                     "n":  20,
+                                     "min":  76.6335,
+                                     "median":  77.52969999999999,
+                                     "p95":  78.0295,
+                                     "mean":  77.52842000000001
+                                 },
+                     "ddcWriteRead":  {
+                                          "n":  20,
+                                          "min":  139.0346,
+                                          "median":  139.65179999999998,
+                                          "p95":  140.04579999999999,
+                                          "mean":  139.58507999999998
+                                      },
+                     "capsParse":  {
+                                       "iterations":  20000,
+                                       "codes":  47,
+                                       "usPerOp":  4.25861
+                                   },
+                     "settingsParse":  {
+                                           "iterations":  20000,
+                                           "bytes":  3371,
+                                           "usPerOp":  11.07766
+                                       }
+                 },
+                 {
+                     "backendStart":  0.10629999999999999,
+                     "refreshFirst":  2515.3064999999997,
+                     "refreshPanelOpen":  {
+                                              "n":  20,
+                                              "min":  77.0873,
+                                              "median":  77.63000000000001,
+                                              "p95":  81.51799999999999,
+                                              "mean":  78.64290999999999
+                                          },
+                     "refreshFull":  {
+                                         "n":  5,
+                                         "min":  324.1056,
+                                         "median":  327.8101,
+                                         "p95":  340.1659,
+                                         "mean":  330.37322
+                                     },
+                     "ddcMonitors":  1,
+                     "ddcRead":  {
+                                     "n":  20,
+                                     "min":  76.02059999999999,
+                                     "median":  77.6442,
+                                     "p95":  79.66239999999999,
+                                     "mean":  77.61042499999999
+                                 },
+                     "ddcWriteRead":  {
+                                          "n":  20,
+                                          "min":  137.5078,
+                                          "median":  139.3046,
+                                          "p95":  141.33419999999998,
+                                          "mean":  139.399245
+                                      },
+                     "capsParse":  {
+                                       "iterations":  20000,
+                                       "codes":  47,
+                                       "usPerOp":  6.778620000000001
+                                   },
+                     "settingsParse":  {
+                                           "iterations":  20000,
+                                           "bytes":  3371,
+                                           "usPerOp":  20.076905
+                                       }
+                 }
+             ]
+}

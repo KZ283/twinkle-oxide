@@ -274,68 +274,86 @@ fn read_capabilities(h: HANDLE) -> Option<String> {
 
 /// `parseCapabilitiesString()` from @hensm/ddcci index.js.
 /// Returns { "0x10": [], "0x60": [17, 18, 15], ... }
+///
+/// The same steps as the JavaScript, but on bytes and without a new string for each code.
+/// MCCS capability strings are ASCII. A non-ASCII byte counts as one character, as Latin-1.
 pub fn parse_capabilities_string(report: &str) -> Option<Map<String, Value>> {
     let start = report.find("vcp(")?;
     if start == 0 {
         return None;
     }
-    let chars: Vec<char> = report.chars().collect();
-    // `find` gives a byte index. Convert it to a char index.
-    let start_c = report[..start].chars().count();
+    let bytes = report.as_bytes();
+    // Copy the VCP list up to its closing bracket. Drop NUL and space, as replaceAll() does.
     let mut layers = 1;
-    let mut output = String::new();
-    let mut position = start_c + 4;
-    while layers > 0 && position + 1 < chars.len() {
-        let ch = chars[position];
-        if ch == '(' {
+    let mut output: Vec<u8> = Vec::with_capacity(bytes.len() - start);
+    let mut position = start + 4;
+    while layers > 0 && position + 1 < bytes.len() {
+        let ch = bytes[position];
+        if ch == b'(' {
             layers += 1;
-        } else if ch == ')' {
+        } else if ch == b')' {
             layers -= 1;
             if layers <= 0 {
                 break;
             }
         }
-        output.push(ch);
+        if ch != 0 && ch != b' ' {
+            output.push(ch);
+        }
         position += 1;
     }
-    let output: Vec<char> = output.replace('\0', "").replace(' ', "").trim().chars().collect();
-    let at = |i: usize| output.get(i).copied().unwrap_or('\0');
+    // trim(): only tabs and line ends can be left at the ends.
+    let output = output.trim_ascii();
+    let at = |i: usize| output.get(i).copied().unwrap_or(0);
+    let hex = |b: u8| (b as char).to_digit(16);
 
     let mut code_list = Map::new();
     let mut pos = 0usize;
     while pos < output.len() {
         let cur = output[pos];
         pos += 1;
-        if cur != '(' {
-            let vcp_code = format!("{}{}", cur, at(pos));
+        if cur != b'(' {
+            let next = at(pos);
             let mut values: Vec<Value> = Vec::new();
             pos += 1;
-            if at(pos) == '(' {
+            if at(pos) == b'(' {
                 pos += 1;
                 let mut depth = 0;
-                while at(pos) != ')' && depth == 0 && pos < output.len() {
-                    if at(pos) == '(' {
+                while at(pos) != b')' && depth == 0 && pos < output.len() {
+                    if at(pos) == b'(' {
                         pos += 1;
                         depth += 1;
                         while depth > 0 && pos < output.len() {
-                            if at(pos) == '(' {
+                            if at(pos) == b'(' {
                                 depth += 1;
-                            } else if at(pos) == ')' {
+                            } else if at(pos) == b')' {
                                 depth -= 1;
                             }
                             pos += 1;
                         }
                     } else {
-                        let hex = format!("{}{}", at(pos), at(pos + 1));
-                        if let Ok(v) = u32::from_str_radix(&hex, 16) {
-                            values.push(json!(v));
+                        // parseInt(`${a}${b}`, 16): two digits, or one digit when only the first is hex.
+                        // The JS key for a missing char is "undefined", which parseInt also reads as NaN.
+                        match (hex(at(pos)), hex(at(pos + 1))) {
+                            (Some(h), Some(l)) if pos + 1 < output.len() => values.push(Value::from(h * 16 + l)),
+                            (Some(h), _) => values.push(Value::from(h)),
+                            _ => {}
                         }
                         pos += 2;
                     }
                 }
                 pos += 1;
             }
-            code_list.insert(format!("0x{}", vcp_code.to_uppercase()), Value::Array(values));
+            let mut key = String::with_capacity(4);
+            key.push_str("0x");
+            key.push((cur as char).to_ascii_uppercase());
+            if next != 0 {
+                key.push((next as char).to_ascii_uppercase());
+            } else {
+                // `${cur}${undefined}` in the original.
+                key.push_str("UNDEFINED");
+            }
+            code_list.insert(key, Value::Array(values));
         }
     }
     Some(code_list)
@@ -353,5 +371,15 @@ mod tests {
         assert_eq!(m["0x14"], json!([5, 6, 8, 11]));
         assert_eq!(m["0x60"], json!([17, 18, 15]));
         assert_eq!(m["0xD6"], json!([1, 4, 5]));
+    }
+
+    /// The fixture holds the output of the original parser (@hensm/ddcci) for the same input.
+    #[test]
+    fn capabilities_match_the_original_parser() {
+        let expected: Value = serde_json::from_str(include_str!("../../../bench/capabilities.expected.json")).unwrap();
+        let sample = parse_capabilities_string(include_str!("../../../bench/capabilities.txt")).unwrap();
+        assert_eq!(Value::Object(sample), expected["sample"]);
+        let odd = parse_capabilities_string("(vcp(10 14(05 0A 1) 60(0F 1)3)").unwrap();
+        assert_eq!(Value::Object(odd), expected["odd"]);
     }
 }
