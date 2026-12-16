@@ -74,4 +74,4 @@ processes.
 
 ## License
 
-MIT. See the original project for its copyright notice.
+MIT. See [LICENSE](LICENSE), which keeps the copyright notice of the original project.
