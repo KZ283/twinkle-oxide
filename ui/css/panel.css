@@ -1,0 +1,602 @@
+.button {
+  background: var(--button-background);
+  border: 2px solid var(--button-background);
+  line-height: 0;
+  padding: 15px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.button .icon {
+  margin-right: 8px;
+}
+.button:hover {
+  border-color: var(--input-border);
+}
+.button.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+body[data-is-win11=true] .button {
+  background: var(--button-background);
+  color: var(--page-text);
+  border-radius: 6px;
+  border: 0;
+  box-shadow: inset 0 0.25px 0 0.5px var(--button-border), 0 0.5px 1px 0 rgba(0, 0, 0, 0.203);
+  font-weight: 400;
+  box-sizing: border-box;
+}
+body[data-is-win11=true] .button:hover {
+  background: var(--button-highlight);
+}
+body[data-is-win11=true] .button.button-primary {
+  background-color: var(--button-primary-background);
+  color: var(--page-background);
+}
+body[data-is-win11=true] .button.button-primary:hover {
+  background-color: var(--button-primary-background-hover);
+}
+body[data-is-win11=true] .button.full-width {
+  width: 100%;
+}
+
+html,
+body {
+  background: transparent;
+  min-height: 100vh;
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  position: relative;
+  user-select: none;
+}
+
+#root > .window-base {
+  background: var(--tray-background);
+  box-shadow: 0.5px 0.5px 0 0.5px var(--tray-border) inset;
+  color: var(--tray-text);
+  font-family: "Segoe UI Variable Text", "Segoe UI";
+  width: 100vw;
+  box-sizing: border-box;
+  padding: 15px 15px 0 15px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: opacity 0s, transform 0s cubic-bezier(0.075, 0.82, 0.165, 1), background-color 0.5s, border-color 0.2s, color 0.2s;
+  transform: translate(0px, 0px);
+  opacity: 1;
+  pointer-events: none;
+}
+#root > .window-base > div {
+  z-index: 2;
+  position: relative;
+}
+#root > .window-base > div#mica {
+  z-index: 1;
+}
+#root[data-visible=true] > .window-base {
+  pointer-events: all;
+}
+#root[data-position=TOP] > .window-base {
+  box-shadow: 0.5px -0.5px 0 0.5px var(--tray-border) inset;
+  top: auto !important;
+  bottom: 0 !important;
+}
+#root[data-position=LEFT] > .window-base {
+  box-shadow: -0.5px 0.5px 0 0.5px var(--tray-border) inset;
+}
+@media (prefers-reduced-motion: reduce) {
+  #root > .window-base {
+    transition: none !important;
+  }
+}
+body[data-acrylic=false] #root > .window-base,
+body[data-transparent=false] #root > .window-base,
+body[data-use-native-animation=false] #root > .window-base {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(120px);
+}
+body[data-acrylic=false] #root[data-visible=true] > .window-base,
+body[data-transparent=false] #root[data-visible=true] > .window-base,
+body[data-use-native-animation=false] #root[data-visible=true] > .window-base {
+  transition: opacity 0.2s, transform 0.5s cubic-bezier(0.075, 0.82, 0.165, 1), background-color 0.85s, border-color 0.2s, color 0.2s;
+  transform: translateY(0%) !important;
+  opacity: 1;
+  pointer-events: all;
+}
+body[data-acrylic=false] #root[data-position=TOP] > .window-base,
+body[data-transparent=false] #root[data-position=TOP] > .window-base,
+body[data-use-native-animation=false] #root[data-position=TOP] > .window-base {
+  border-width: 0 0 1px 1px;
+  transform: translateY(-120px);
+}
+body[data-acrylic=false] #root[data-position=LEFT] > .window-base,
+body[data-transparent=false] #root[data-position=LEFT] > .window-base,
+body[data-use-native-animation=false] #root[data-position=LEFT] > .window-base {
+  border-width: 1px 1px 0 0;
+  transform: translateX(-120px);
+}
+body[data-acrylic=false] #root[data-position=RIGHT] > .window-base,
+body[data-transparent=false] #root[data-position=RIGHT] > .window-base,
+body[data-use-native-animation=false] #root[data-position=RIGHT] > .window-base {
+  transform: translateX(120px);
+}
+
+.titlebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  user-select: none;
+  margin-bottom: 20px;
+}
+.titlebar .title {
+  font-size: 14.5px;
+  font-weight: 400;
+}
+.titlebar .icons {
+  display: flex;
+  font-family: "Segoe MDL2 Assets";
+  font-size: 22px;
+}
+.titlebar .icons div {
+  cursor: pointer;
+  opacity: 0.7;
+}
+.titlebar .icons div:hover {
+  opacity: 1;
+}
+.titlebar .icons div[data-active=true] {
+  color: var(--system-accent-medium);
+  opacity: 1;
+}
+.titlebar .icons div + div {
+  margin-left: 20px;
+}
+
+.updateBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--system-accent-color);
+  color: white;
+  padding: 15px;
+  width: 100%;
+  margin: 0px -15px 0px;
+  line-height: 1;
+}
+.updateBar .left {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.updateBar .left.progress {
+  padding-right: 15px;
+  width: 100%;
+}
+.updateBar .right {
+  display: flex;
+  font-size: 13px;
+  align-items: center;
+}
+.updateBar .right a {
+  cursor: pointer;
+  padding: 1px 5px;
+  margin: 0px 0;
+  font-weight: 500;
+  opacity: 1;
+}
+.updateBar .right a:hover {
+  opacity: 0.8;
+}
+.updateBar .right a + a {
+  margin-left: 6px;
+}
+.updateBar .right .icon {
+  margin-bottom: -1px;
+}
+
+.progress-bar {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  max-width: 320px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.progress-bar > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0%;
+  height: 100%;
+  background: white;
+}
+
+.icon {
+  font-family: "Segoe MDL2 Assets";
+}
+.icon.icon-text {
+  font-family: inherit !important;
+  font-size: 13px;
+  min-width: 22px;
+  text-align: center;
+}
+
+.monitor-item {
+  margin: 0 !important;
+  height: 73px;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .input--range .progress {
+  height: 11px;
+  margin-top: -5.5px;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .input--range .range::-webkit-slider-thumb {
+  height: 11px;
+  width: 11px;
+  border-radius: 0;
+  margin-top: 0px;
+  background: white;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .input--range .range::-webkit-slider-runnable-track {
+  height: 11px;
+  background: #6a6a6a;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .titlebar {
+  display: none;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .monitor-item .input--range {
+  padding-bottom: 15px;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .monitor-item {
+  height: 140px;
+  height: 136px;
+  width: 40px;
+  box-sizing: content-box;
+  overflow: visible;
+  position: relative;
+  align-items: flex-start;
+}
+body[data-is-win11=false] #root[data-mode=overlay] > .window-base {
+  border: none;
+  border: 0px solid var(--tray-border) !important;
+  width: calc(100% - 60px);
+  width: auto;
+  padding: 2px 13px;
+  transition: none !important;
+  display: flex;
+  background: rgba(19, 19, 19, 0.95) !important;
+  box-shadow: none !important;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .monitor-item .name-row .icon {
+  display: none !important;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .input--range {
+  width: 66px;
+  height: 11px;
+  overflow: visible;
+  position: relative;
+  left: 50%;
+  margin-left: -8px;
+  will-change: transform;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .input--range .rangeGroup {
+  flex: none;
+  width: 80px;
+  transform: rotate(-90deg) translate(0.5px, 0.5px);
+  position: relative;
+  top: 53px;
+  left: -33.5px;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .input--range .val {
+  font-size: 13px;
+  width: 40px;
+  padding-right: 4px;
+  color: white;
+  position: absolute;
+  top: 104px;
+  left: -21px;
+  width: 50px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .monitor-item .name-row .title {
+  display: none;
+  position: absolute;
+  top: 108px;
+  left: 8px;
+  width: 50px;
+  font-size: 10px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .updateBar, body[data-is-win11=false] #root[data-mode=overlay] .feature-power-icon, body[data-is-win11=false] #root[data-mode=overlay] .feature-icon, body[data-is-win11=false] #root[data-mode=overlay] .feature-row + .feature-row, body[data-is-win11=false] #root[data-mode=overlay] .monitor-sliders.extended + .monitor-sliders.extended:before {
+  display: none;
+}
+body[data-is-win11=false] #root[data-mode=overlay] .feature-row {
+  height: auto;
+  margin-top: -18px;
+}
+
+#root[data-fluent-icons=true] .titlebar .icons, #root[data-fluent-icons=true] .icon {
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+#root[data-fluent-icons=true][data-mode=normal] .monitor-item .name-row {
+  margin-bottom: 2px;
+}
+#root[data-fluent-icons=true][data-mode=normal] .monitor-item .name-row .icon {
+  margin-bottom: -2px;
+  margin-top: -1px;
+}
+
+#root[data-segoe-u-i-variable=true][data-mode=normal] .titlebar .title {
+  font-family: "Segoe UI Variable Small", "Segoe UI";
+  font-weight: 300;
+  font-size: 13.5px;
+}
+#root[data-segoe-u-i-variable=true][data-mode=normal] .monitor-item .name-row .title {
+  font-family: "Segoe UI Variable Small", "Segoe UI";
+  font-weight: 300;
+  font-size: 14.5px;
+}
+
+.feature-row {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  height: 34px;
+  margin-top: -10px;
+  padding-bottom: 10px;
+}
+.feature-row .monitor-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: auto;
+}
+.feature-row .monitor-item .input--range {
+  padding: 0;
+}
+.feature-row .monitor-item .input--range .val {
+  font-size: 16px;
+}
+
+.feature-inputs {
+  height: 60px;
+}
+
+.feature-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 22px;
+  padding-right: 18px;
+}
+.feature-icon .text {
+  font-size: 12.5px;
+}
+
+.feature-power-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--tray-text);
+  justify-self: flex-end;
+  padding: 6px;
+  margin: -5px 0 -6px auto;
+  cursor: pointer;
+  opacity: 0.7;
+  font-size: 14px;
+}
+.feature-power-icon.simple {
+  margin: -8px 0 -4px auto;
+}
+.feature-power-icon:hover, .feature-power-icon:focus {
+  opacity: 1;
+}
+.feature-power-icon span.icon {
+  font-size: 16px !important;
+  font-weight: 400;
+  margin-right: 6px !important;
+  margin-left: -1px !important;
+  font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons";
+}
+
+.monitor-sliders.extended + .monitor-sliders.extended:before {
+  content: "";
+  display: block;
+  height: 1px;
+  width: 100%;
+  margin: 10px 0 25px;
+  margin-bottom: 0;
+}
+
+.feature-row.large .feature-icon {
+  font-size: 32px;
+}
+
+.feature-row.large .monitor-item .input--range .val {
+  font-size: 22px;
+}
+
+.feature-row.large {
+  height: 42px;
+}
+
+body[data-is-win11=true] #root[data-mode=normal] > .window-base, body[data-is-win11=true] #root[data-mode=overlay] > .window-base {
+  display: flex;
+  flex-direction: column;
+  box-shadow: none;
+  border: 1px solid var(--tray-border);
+  border-radius: 8px;
+  overflow: hidden;
+  top: 12px;
+  left: 12px;
+  width: calc(100vw - 24px);
+  padding: 20px;
+  padding-bottom: 0;
+  transform: translateX(220px);
+  box-shadow: inset 0 0 0 1px rgba(197, 197, 197, 0.2784313725), 0 8px 15px -5px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 8px 15px -5px rgba(0, 0, 0, 0.75);
+  box-shadow: none;
+  border: none;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.4));
+}
+@media screen and (prefers-color-scheme: dark) {
+  body[data-is-win11=true] #root[data-mode=normal] > .window-base, body[data-is-win11=true] #root[data-mode=overlay] > .window-base {
+    filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.45));
+  }
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base:before, body[data-is-win11=true] #root[data-mode=overlay] > .window-base:before {
+  pointer-events: none;
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  box-shadow: inset 0 0 0 1px rgba(65, 65, 65, 0.2666666667);
+  z-index: 111;
+  border-radius: 8px;
+}
+@media screen and (prefers-color-scheme: dark) {
+  body[data-is-win11=true] #root[data-mode=normal] > .window-base:before, body[data-is-win11=true] #root[data-mode=overlay] > .window-base:before {
+    box-shadow: inset 0 0 0 1px rgba(197, 197, 197, 0.1568627451);
+  }
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base .titlebar, body[data-is-win11=true] #root[data-mode=overlay] > .window-base .titlebar {
+  position: relative;
+  order: 100;
+  margin: 5px 0 1px -19px;
+  padding: 20px;
+  width: calc(100% - 2px);
+  backdrop-filter: brightness(0.97) saturate(1.25);
+}
+@media screen and (prefers-color-scheme: dark) {
+  body[data-is-win11=true] #root[data-mode=normal] > .window-base .titlebar, body[data-is-win11=true] #root[data-mode=overlay] > .window-base .titlebar {
+    backdrop-filter: brightness(0.85) saturate(1.25);
+  }
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base .titlebar:before, body[data-is-win11=true] #root[data-mode=overlay] > .window-base .titlebar:before {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background-color: #000000;
+  opacity: 0.14;
+  mix-blend-mode: color;
+  z-index: 2;
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base .titlebar .icons, body[data-is-win11=true] #root[data-mode=overlay] > .window-base .titlebar .icons {
+  font-size: 18px;
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base .titlebar > *, body[data-is-win11=true] #root[data-mode=overlay] > .window-base .titlebar > * {
+  position: relative;
+  z-index: 2;
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base[data-position=TOP] > .window-base, body[data-is-win11=true] #root[data-mode=overlay] > .window-base[data-position=TOP] > .window-base {
+  transform: translateX(220px);
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base[data-position=LEFT] > .window-base, body[data-is-win11=true] #root[data-mode=overlay] > .window-base[data-position=LEFT] > .window-base {
+  transform: translateX(-220px);
+}
+body[data-is-win11=true] #root[data-mode=normal] > .window-base[data-position=RIGHT] > .window-base, body[data-is-win11=true] #root[data-mode=overlay] > .window-base[data-position=RIGHT] > .window-base {
+  transform: translateX(220px);
+}
+body[data-is-win11=true] #root[data-mode=overlay] > .window-base {
+  transform: translateY(220px);
+  padding: 12px 15px;
+  filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.18));
+}
+@media screen and (prefers-color-scheme: dark) {
+  body[data-is-win11=true] #root[data-mode=overlay] > .window-base {
+    filter: drop-shadow(0 5px 5px rgba(0, 0, 0, 0.36));
+  }
+}
+body[data-is-win11=true] #root[data-mode=overlay] .titlebar, body[data-is-win11=true] #root[data-mode=overlay] .updateBar {
+  display: none;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended {
+  height: 28px;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended + .monitor-sliders.extended:before {
+  display: none;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended > .monitor-item {
+  display: none !important;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended .name-row, body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended .feature-row {
+  display: none;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended .feature-row.feature-brightness {
+  display: flex;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended .feature-row.feature-brightness .feature-icon {
+  padding: 0;
+  width: 26px;
+  justify-content: flex-start;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-sliders.extended .feature-row.feature-brightness .feature-icon .icon {
+  font-size: 16px !important;
+  padding-right: 0;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item {
+  height: auto;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  height: 28px;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .icon {
+  font-size: 15px !important;
+  padding-right: 0;
+  position: relative;
+  top: -2px;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .name-row {
+  width: 26px;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .name-row .title, body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .name-row .feature-power-icon {
+  display: none;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .val {
+  width: 32px;
+  font-size: 13px;
+  padding-right: 4px;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .input--range {
+  position: relative;
+  top: -2px;
+  flex: 1;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item .input--range .range::-webkit-slider-thumb {
+  opacity: 0;
+}
+body[data-is-win11=true] #root[data-mode=overlay] .monitor-item + .monitor-item {
+  margin-top: 0px !important;
+}
+body[data-is-win11=true] #mica {
+  backdrop-filter: brightness(1.15) saturate(1);
+}
+body[data-is-win11=true] #mica .displays .blur {
+  opacity: 0.9;
+}
+@media screen and (prefers-color-scheme: dark) {
+  body[data-is-win11=true] #mica .displays .blur {
+    opacity: 0.53;
+  }
+}

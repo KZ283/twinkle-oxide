@@ -1,0 +1,294 @@
+//! The flyout window. Port of repositionPanel(), showPanel(), startHidePanel(),
+//! toggleTray() and the Mica wallpaper functions of electron.js.
+
+use std::fs;
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use base64::Engine;
+use parking_lot::Mutex;
+use serde_json::json;
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+
+use crate::app::{app as get_app, App};
+use crate::theme::get_taskbar_registry;
+use crate::util::truthy;
+
+pub const PANEL_LABEL: &str = "panel";
+
+struct PanelState {
+    /// Size in DIP, as `panelSize` in electron.js.
+    width: f64,
+    height: f64,
+    visible: bool,
+    /// Bumped on each show. A pending hide checks it, so a fast re-show cancels the hide.
+    show_gen: u64,
+}
+
+static PANEL: Mutex<PanelState> = Mutex::new(PanelState { width: 380.0, height: 300.0, visible: false, show_gen: 0 });
+
+struct MicaState {
+    wallpaper: String,
+    time: Option<SystemTime>,
+    file_size: u64,
+    busy: bool,
+}
+
+static MICA: Mutex<MicaState> = Mutex::new(MicaState {
+    wallpaper: String::new(),
+    time: None,
+    file_size: 0,
+    busy: false,
+});
+
+const EMPTY_GIF: &str = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs%3D";
+
+fn panel_window(app: &App) -> Option<WebviewWindow> {
+    app.handle.get_webview_window(PANEL_LABEL)
+}
+
+/// The primary display, in physical pixels, and its scale factor.
+struct Display {
+    bounds: (i32, i32, i32, i32), // x, y, width, height
+    work: (i32, i32, i32, i32),
+    scale: f64,
+}
+
+fn primary_display() -> Display {
+    unsafe {
+        let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(hmon, &mut info);
+        let (mut dx, mut dy) = (96u32, 96u32);
+        let _ = GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        let r = info.rcMonitor;
+        let w = info.rcWork;
+        Display {
+            bounds: (r.left, r.top, r.right - r.left, r.bottom - r.top),
+            work: (w.left, w.top, w.right - w.left, w.bottom - w.top),
+            scale: dx as f64 / 96.0,
+        }
+    }
+}
+
+/// `repositionPanel()`
+pub fn reposition_panel(app: &App) {
+    let Some(win) = panel_window(app) else { return };
+    let d = primary_display();
+    let settings = app.settings.get();
+    let tb = get_taskbar_registry();
+
+    let (bx, by, bw, bh) = d.bounds;
+    let (wx, wy, ww, wh) = d.work;
+    let (mut position, mut gap) = if bx < wx {
+        ("LEFT", bw - ww)
+    } else if by < wy {
+        ("TOP", bh - wh)
+    } else if bw > ww {
+        ("RIGHT", bw - ww)
+    } else {
+        ("BOTTOM", bh - wh)
+    };
+    if tb.auto_hide {
+        position = tb.position.unwrap_or(position);
+        if position == "TOP" || position == "BOTTOM" {
+            gap = (tb.height as f64 * d.scale).round() as i32;
+        }
+    }
+    if let Some(o) = settings["overrideTaskbarPosition"].as_str() {
+        let o = o.to_uppercase();
+        position = match o.as_str() {
+            "BOTTOM" => "BOTTOM",
+            "TOP" => "TOP",
+            "LEFT" => "LEFT",
+            "RIGHT" => "RIGHT",
+            _ => position,
+        };
+    }
+    if let Some(g) = settings["overrideTaskbarGap"].as_f64() {
+        gap = (g * d.scale).round() as i32;
+    }
+    app.emit("taskbar", json!({ "position": position, "gap": (gap as f64 / d.scale).round() }));
+
+    let (w, h) = {
+        let p = PANEL.lock();
+        ((p.width * d.scale).round() as i32, (p.height * d.scale).round() as i32)
+    };
+    let (x, y) = match position {
+        "LEFT" => (bx + gap, by + wh - h),
+        "TOP" => (bx + ww - w, by + gap),
+        "BOTTOM" if tb.auto_hide => (bx + ww - w, by + wh - h - gap),
+        _ => (bx + ww - w, by + bh - h - gap),
+    };
+    let _ = win.set_size(PhysicalSize::new(w as u32, h as u32));
+    let _ = win.set_position(PhysicalPosition::new(x, y));
+    let lx = (x as f64 / d.scale).round();
+    let ly = (y as f64 / d.scale).round();
+    app.emit("panel-position", json!([lx, ly]));
+}
+
+/// `ipcMain.on('panel-height')`
+pub fn on_panel_height(app: &App, height: f64) {
+    let win11 = truthy(Some(&app.settings.get_key("isWin11")));
+    let visible = {
+        let mut p = PANEL.lock();
+        p.height = height + if win11 { 24.0 } else { 0.0 };
+        p.width = 356.0 + if win11 { 24.0 } else { 0.0 };
+        p.visible
+    };
+    if visible {
+        reposition_panel(app);
+    }
+}
+
+/// `ipcMain.on('panel-hidden')`
+pub fn on_panel_hidden(app: &App) {
+    app.emit("display-mode", "normal");
+}
+
+/// `showPanel(show)`
+pub fn show_panel(app: &App, show: bool) {
+    let Some(win) = panel_window(app) else { return };
+    if show {
+        {
+            let mut p = PANEL.lock();
+            p.visible = true;
+            p.show_gen += 1;
+        }
+        reposition_panel(app);
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_always_on_top(true);
+        let _ = win.set_focus();
+        let pos = win.outer_position().ok();
+        if let (Some(pos), Ok(scale)) = (pos, win.scale_factor()) {
+            app.emit("panel-position", json!([(pos.x as f64 / scale).round(), (pos.y as f64 / scale).round()]));
+        }
+        app.emit("playPanelAnimation", ());
+    } else {
+        let gen = {
+            let mut p = PANEL.lock();
+            if !p.visible {
+                return;
+            }
+            p.visible = false;
+            p.show_gen
+        };
+        let _ = win.set_always_on_top(false);
+        app.emit("display-mode", "normal");
+        app.emit("closePanelAnimation", ());
+        // startHidePanel(): hide after 100 ms.
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(100));
+            let a = get_app();
+            if PANEL.lock().show_gen != gen {
+                return;
+            }
+            if let Some(w) = panel_window(a) {
+                let _ = w.hide();
+            }
+        });
+    }
+}
+
+pub fn is_visible() -> bool {
+    PANEL.lock().visible
+}
+
+/// `toggleTray(doRefresh)`. A tray click always shows the panel.
+pub fn toggle_tray(app: &App, do_refresh: bool) {
+    if do_refresh {
+        app.try_eager_update(false);
+        app.get_theme_registry();
+        app.send_settings();
+        app.send_accent();
+    }
+    send_mica_wallpaper(app);
+    app.emit("display-mode", "normal");
+    show_panel(app, true);
+    app.emit("request-height", ());
+    app.emit("tray-clicked", ());
+}
+
+/// `restartPanel()`: reload the web view.
+pub fn restart_panel(app: &App) {
+    if let Some(win) = panel_window(app) {
+        let _ = win.eval("location.reload()");
+    }
+}
+
+// ---------------------------------------------------------------- Mica
+
+fn wallpaper_path() -> std::path::PathBuf {
+    let appdata = std::env::var("APPDATA").unwrap_or_default();
+    std::path::Path::new(&appdata).join(r"Microsoft\Windows\Themes\TranscodedWallpaper")
+}
+
+fn screen_size() -> serde_json::Value {
+    let d = primary_display();
+    json!({
+        "width": (d.work.2 as f64 / d.scale).round(),
+        "height": (d.work.3 as f64 / d.scale).round(),
+        "scale": d.scale,
+    })
+}
+
+fn current_wallpaper() -> String {
+    let m = MICA.lock();
+    if m.wallpaper.is_empty() { EMPTY_GIF.to_string() } else { m.wallpaper.clone() }
+}
+
+/// `checkMicaWallpaper()`
+pub fn send_mica_wallpaper(app: &App) {
+    let size = screen_size();
+    if MICA.lock().busy {
+        app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": size }));
+        return;
+    }
+    let path = wallpaper_path();
+    if let Ok(meta) = fs::metadata(&path) {
+        let mtime = meta.modified().ok();
+        let fsize = meta.len();
+        let changed = {
+            let mut m = MICA.lock();
+            if mtime.is_some() && (mtime != m.time || fsize != m.file_size) {
+                m.busy = true;
+                m.time = mtime;
+                m.file_size = fsize;
+                true
+            } else {
+                false
+            }
+        };
+        if changed {
+            match fs::read(&path) {
+                Ok(bytes) => {
+                    let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { "image/png" } else { "image/jpeg" };
+                    let data = format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
+                    app.emit("mica-wallpaper-create", json!({ "path": data, "size": size }));
+                }
+                Err(_) => MICA.lock().busy = false,
+            }
+        }
+    }
+    app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": size }));
+}
+
+/// `ipcMain.on('mica-wallpaper-data')`: the panel sends the blurred image as a data URL.
+pub fn on_mica_wallpaper_data(app: &App, data: &str) {
+    {
+        let mut m = MICA.lock();
+        if data.starts_with("data:image") {
+            m.wallpaper = data.to_string();
+        }
+        m.busy = false;
+    }
+    app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": screen_size() }));
+}
+
+pub fn on_mica_wallpaper_same(app: &App) {
+    app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": screen_size() }));
+}

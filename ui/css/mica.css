@@ -1,0 +1,39 @@
+#mica {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--mica-base-color);
+}
+#mica .displays {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  overflow: visible;
+  mix-blend-mode: color;
+  visibility: hidden;
+}
+#mica .displays .blur {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  opacity: 0.3;
+}
+#mica .displays img {
+  display: block;
+}
+#mica .noise {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: url(noise.b8f1656d.png) 0 0 repeat;
+  width: 100vw;
+  height: 100vh;
+  opacity: 0.017;
+}
+
+body[data-use-mica=false] #mica, body[data-is-win11=false] #mica, body[data-transparent=false] #mica {
+  display: none;
+}

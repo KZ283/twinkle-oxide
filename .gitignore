@@ -1,0 +1,8 @@
+# Build output
+src-tauri/target/
+src-tauri/gen/
+
+# Extracted files of the original app (reference only, not ours to publish)
+reference/
+
+.playwright-mcp/

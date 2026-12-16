@@ -1,0 +1,284 @@
+//! Settings: defaults, read, debounced write. Port of the settings part of electron.js.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use parking_lot::Mutex;
+use serde_json::{json, Map, Value};
+
+use crate::util::{get_version_value, new_uuid};
+
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const APP_BUILD: &str = "rust";
+
+/// Data folder of this app. The original app uses %APPDATA%\twinkle-tray.
+pub fn config_dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    base.join("twinkle-tray-rs")
+}
+
+fn original_config_dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    base.join("twinkle-tray")
+}
+
+pub fn settings_path() -> PathBuf {
+    config_dir().join("settings.json")
+}
+
+pub fn known_displays_path() -> PathBuf {
+    config_dir().join("known-displays.json")
+}
+
+/// Windows 11 is build 22000 or later.
+pub fn is_really_win11() -> bool {
+    windows_build() >= 22000
+}
+
+pub fn windows_build() -> u32 {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    use windows::core::w;
+    let mut buf = [0u16; 32];
+    let mut size = (buf.len() * 2) as u32;
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"),
+            w!("CurrentBuildNumber"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut _),
+            Some(&mut size),
+        )
+    };
+    if r.is_ok() {
+        crate::util::from_wide(&buf).parse().unwrap_or(0)
+    } else {
+        0
+    }
+}
+
+/// `defaultSettings` from electron.js.
+pub fn default_settings() -> Value {
+    json!({
+        "isDev": cfg!(debug_assertions),
+        "settingsVer": format!("v{}", APP_VERSION),
+        "settingsBuild": APP_BUILD,
+        "userClosedIntro": false,
+        "theme": "default",
+        "icon": "icon",
+        "updateInterval": 500,
+        "openAtLogin": true,
+        "brightnessAtStartup": true,
+        "killWhenIdle": false,
+        "remaps": {},
+        "hotkeys": [],
+        "hotkeyPercent": 10,
+        "adjustmentTimes": [],
+        "adjustmentTimeIndividualDisplays": false,
+        "adjustmentTimeSpeed": "normal",
+        "adjustmentTimeAnimate": false,
+        "adjustmentTimeLongitude": 0,
+        "adjustmentTimeLatitude": 0,
+        "checkTimeAtStartup": true,
+        "order": [],
+        "monitorFeatures": {},
+        "monitorFeaturesSettings": {},
+        "hideDisplays": {},
+        "hdrDisplays": {},
+        "sdrAsMainSliderDisplays": {},
+        "sdrAsMainSlider": false,
+        "checkForUpdates": !cfg!(debug_assertions),
+        "dismissedUpdate": "",
+        "language": "system",
+        "names": {},
+        "analytics": false,
+        "scrollShortcut": true,
+        "scrollShortcutAmount": 2,
+        "scrollFlyoutAmount": 2,
+        "invertScroll": false,
+        "useAcrylic": false,
+        "useNativeAnimation": false,
+        "sleepAction": "ps",
+        "hotkeysBreakLinkedLevels": true,
+        "enableSunValley": true,
+        "isWin11": is_really_win11(),
+        "windowsStyle": "system",
+        "hideClosedLid": false,
+        "getDDCBrightnessUpdates": false,
+        "detectIdleTimeEnabled": false,
+        "detectIdleTimeSeconds": 0,
+        "detectIdleTimeMinutes": 5,
+        "detectIdleCheckFullscreen": false,
+        "detectIdleMedia": false,
+        "idleRestoreSeconds": 0,
+        "wakeRestoreSeconds": 0,
+        "hardwareRestoreSeconds": 0,
+        "restartOnWake": false,
+        "checkVCPWaitMS": 20,
+        "overrideTaskbarPosition": false,
+        "overrideTaskbarGap": false,
+        "disableAppleStudio": false,
+        "disableHighLevel": false,
+        "disableWMIC": false,
+        "disableWMI": false,
+        "disableWin32": false,
+        "disableHDR": false,
+        "autoDisabledWMI": false,
+        "useWin32Event": true,
+        "useElectronEvents": true,
+        "useWmDisplayChangeEvent": true,
+        "useScMonitorPowerEvent": true,
+        "useGuidPresenceEvent": true,
+        "useGuidBrightnessEvent": true,
+        "recreateTray": false,
+        "recreateFlyout": false,
+        "defaultOverlayType": "safe",
+        "disableMouseEvents": false,
+        "disableThrottling": false,
+        "userDDCBrightnessVCPs": {},
+        "userSkipReapply": [],
+        "preferredDDCCIMethod": "accurate",
+        "lastDetectedDDCCIMethod": "none",
+        "forceLowPowerGPU": false,
+        "ddcPowerOffValue": 5,
+        "disableAutoRefresh": false,
+        "disableAutoApply": false,
+        "disableOnLockScreen": false,
+        "udpEnabled": false,
+        "udpRemote": false,
+        "udpPortStart": 14715,
+        "udpPortActive": 14715,
+        "udpKey": new_uuid(),
+        "showConsole": false,
+        "profiles": [],
+        "uuid": new_uuid(),
+        "branch": "master"
+    })
+}
+
+pub struct Settings {
+    value: Mutex<Value>,
+    write_pending: Arc<AtomicBool>,
+}
+
+impl Settings {
+    /// `readSettings()`
+    pub fn load() -> Self {
+        let dir = config_dir();
+        let _ = fs::create_dir_all(&dir);
+
+        // First run: import the settings of the original app, if it is installed.
+        if !settings_path().exists() {
+            let orig = original_config_dir();
+            for f in ["settings.json", "known-displays.json"] {
+                let src = orig.join(f);
+                if src.exists() {
+                    let _ = fs::copy(&src, dir.join(f));
+                }
+            }
+        }
+
+        let mut settings = default_settings();
+        match fs::read_to_string(settings_path()) {
+            Ok(text) => {
+                if let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text) {
+                    merge(&mut settings, saved);
+                }
+            }
+            Err(_) => {
+                let _ = fs::write(settings_path(), "{}");
+            }
+        }
+
+        // Overrides
+        settings["isDev"] = json!(cfg!(debug_assertions));
+        settings["killWhenIdle"] = json!(false);
+        // The original app sends analytics pings. This port never does.
+        settings["analytics"] = json!(false);
+        if settings["updateInterval"] == json!(999) {
+            settings["updateInterval"] = json!(100);
+        }
+
+        // Upgrade path for older settings files is the same as the original v1.16+ code.
+        let ver = settings["settingsVer"].as_str().unwrap_or("v1.17.2").to_string();
+        if get_version_value(&ver) < get_version_value("v1.16.8") || ver == "v1.17.0-beta1" {
+            if let Some(o) = settings.as_object_mut() {
+                o.remove("hdrDisplays");
+            }
+        }
+        if let Some(o) = settings.as_object_mut() {
+            o.remove("rawSettings");
+        }
+        if let Some(profiles) = settings.get_mut("profiles").and_then(Value::as_array_mut) {
+            for p in profiles {
+                if p.get("uuid").is_none() {
+                    p["uuid"] = json!(new_uuid());
+                }
+            }
+        }
+
+        Settings { value: Mutex::new(settings), write_pending: Arc::new(AtomicBool::new(false)) }
+    }
+
+    pub fn get(&self) -> Value {
+        self.value.lock().clone()
+    }
+
+    pub fn get_key(&self, key: &str) -> Value {
+        self.value.lock().get(key).cloned().unwrap_or(Value::Null)
+    }
+
+    pub fn with<R>(&self, f: impl FnOnce(&mut Value) -> R) -> R {
+        f(&mut self.value.lock())
+    }
+
+    /// `writeSettings()`: merge new values and save after 333 ms.
+    pub fn write(self: &Arc<Self>, new_settings: Map<String, Value>) {
+        {
+            let mut v = self.value.lock();
+            merge(&mut v, new_settings);
+            v["settingsVer"] = json!(format!("v{}", APP_VERSION));
+            v["settingsBuild"] = json!(APP_BUILD);
+        }
+        if !self.write_pending.swap(true, Ordering::SeqCst) {
+            let me = self.clone();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(333));
+                me.write_pending.store(false, Ordering::SeqCst);
+                me.save_now();
+            });
+        }
+    }
+
+    pub fn save_now(&self) {
+        let text = serde_json::to_string_pretty(&*self.value.lock()).unwrap_or_else(|_| "{}".into());
+        // The original app writes with tabs.
+        let text = text.lines().map(|l| {
+            let n = l.len() - l.trim_start_matches(' ').len();
+            format!("{}{}", "\t".repeat(n / 2), &l[n..])
+        }).collect::<Vec<_>>().join("\n");
+        let _ = fs::write(settings_path(), text);
+    }
+
+    /// `reset-settings`
+    pub fn reset(self: &Arc<Self>) {
+        *self.value.lock() = default_settings();
+        let mut m = Map::new();
+        m.insert("userClosedIntro".into(), json!(true));
+        self.write(m);
+    }
+}
+
+/// `Object.assign(target, source)`
+pub fn merge(target: &mut Value, source: Map<String, Value>) {
+    if let Some(t) = target.as_object_mut() {
+        for (k, v) in source {
+            t.insert(k, v);
+        }
+    }
+}

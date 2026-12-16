@@ -1,0 +1,156 @@
+//! Port of createTray(), setTrayMenu(), setTrayPercent() and getTrayIconPath().
+
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
+use serde_json::Value;
+use tauri::image::Image;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::Wry;
+
+use crate::app::{app as get_app, App};
+use crate::localization::t;
+use crate::util::truthy;
+use crate::panel;
+
+const TRAY_ID: &str = "main";
+
+static LAST_MOUSE_MOVE: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn icon_bytes(light: bool, icon: &str) -> &'static [u8] {
+    match (light, icon) {
+        (true, "mdl2") => include_bytes!("../assets/tray-icons/light/mdl2.ico"),
+        (true, "fluent") => include_bytes!("../assets/tray-icons/light/fluent.ico"),
+        (true, _) => include_bytes!("../assets/tray-icons/light/icon.ico"),
+        (false, "mdl2") => include_bytes!("../assets/tray-icons/dark/mdl2.ico"),
+        (false, "fluent") => include_bytes!("../assets/tray-icons/dark/fluent.ico"),
+        (false, _) => include_bytes!("../assets/tray-icons/dark/icon.ico"),
+    }
+}
+
+/// `getTrayIconPath()`
+fn tray_icon(app: &App) -> Option<Image<'static>> {
+    let light = truthy(app.last_theme.lock().get("SystemUsesLightTheme"));
+    let icon = app.settings.get_key("icon");
+    Image::from_bytes(icon_bytes(light, icon.as_str().unwrap_or("icon"))).ok()
+}
+
+pub fn create_tray(app: &App) -> tauri::Result<()> {
+    let menu = build_menu(app)?;
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("Twinkle Tray")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|_handle, event| on_menu_event(event.id().as_ref()))
+        .on_tray_icon_event(|_tray, event| match event {
+            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                panel::toggle_tray(get_app(), true);
+            }
+            TrayIconEvent::Move { .. } => {
+                let mut last = LAST_MOUSE_MOVE.lock();
+                if matches!(*last, Some(t) if t.elapsed() < Duration::from_millis(500)) {
+                    return;
+                }
+                *last = Some(Instant::now());
+                drop(last);
+                let a = get_app();
+                a.try_eager_update(false);
+                a.emit("panel-unsleep", ());
+            }
+            _ => {}
+        });
+    if let Some(icon) = tray_icon(app) {
+        builder = builder.icon(icon);
+    }
+    builder.build(&app.handle)?;
+    Ok(())
+}
+
+fn build_menu(app: &App) -> tauri::Result<Menu<Wry>> {
+    let h = &app.handle;
+    let s = app.settings.get();
+    let menu = Menu::new(h)?;
+
+    let has_tod = s["adjustmentTimes"].as_array().map(|a| !a.is_empty()).unwrap_or(false);
+    let has_idle = truthy(s.get("detectIdleTimeEnabled"));
+    if has_tod {
+        menu.append(&CheckMenuItem::with_id(h, "pause-tod", t(app, "GENERIC_PAUSE_TOD"), true, false, None::<&str>)?)?;
+    }
+    if has_idle {
+        menu.append(&CheckMenuItem::with_id(h, "pause-idle", t(app, "GENERIC_PAUSE_IDLE"), true, false, None::<&str>)?)?;
+    }
+    // Profiles submenu
+    if let Some(profiles) = s["profiles"].as_array() {
+        let items: Vec<(usize, String)> = profiles
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| truthy(p.get("showInMenu")) && truthy(p.get("setBrightness")))
+            .map(|(i, p)| (i, p.get("name").and_then(Value::as_str).unwrap_or("").to_string()))
+            .collect();
+        if !items.is_empty() {
+            let sub = Submenu::new(h, t(app, "SETTINGS_PROFILES_TITLE"), true)?;
+            for (i, name) in items {
+                sub.append(&MenuItem::with_id(h, format!("profile-{i}"), name, true, None::<&str>)?)?;
+            }
+            menu.append(&sub)?;
+        }
+    }
+    if has_idle || has_tod {
+        menu.append(&PredefinedMenuItem::separator(h)?)?;
+    }
+    menu.append(&MenuItem::with_id(h, "refresh", t(app, "GENERIC_REFRESH_DISPLAYS"), true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(h, "settings", t(app, "GENERIC_SETTINGS"), true, None::<&str>)?)?;
+    menu.append(&PredefinedMenuItem::separator(h)?)?;
+    if truthy(s.get("isDev")) {
+        let dbg = Submenu::new(h, "DEBUG", true)?;
+        dbg.append(&MenuItem::with_id(h, "debug-restart-panel", "RESTART PANEL", true, None::<&str>)?)?;
+        dbg.append(&MenuItem::with_id(h, "debug-hide-panel", "HIDE PANEL", true, None::<&str>)?)?;
+        menu.append(&dbg)?;
+    }
+    menu.append(&MenuItem::with_id(h, "quit", t(app, "GENERIC_QUIT"), true, None::<&str>)?)?;
+    Ok(menu)
+}
+
+fn on_menu_event(id: &str) {
+    let a = get_app();
+    match id {
+        "refresh" => a.refresh_monitors_async(true, true),
+        "settings" => crate::app::ipc_send("open-settings".into(), None),
+        "quit" => a.quit(),
+        "debug-restart-panel" => panel::restart_panel(a),
+        "debug-hide-panel" => panel::show_panel(a, false),
+        // Phase 2: time adjustments, idle detection and profiles.
+        _ => {}
+    }
+}
+
+/// `setTrayMenu()`
+pub fn set_menu(app: &App) {
+    let Some(tray) = app.handle.tray_by_id(TRAY_ID) else { return };
+    if let Ok(menu) = build_menu(app) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+pub fn update_icon(app: &App) {
+    let Some(tray) = app.handle.tray_by_id(TRAY_ID) else { return };
+    if let Some(icon) = tray_icon(app) {
+        let _ = tray.set_icon(Some(icon));
+    }
+}
+
+/// `setTrayPercent()`
+pub fn set_tray_percent(app: &App) {
+    let Some(tray) = app.handle.tray_by_id(TRAY_ID) else { return };
+    let (sum, n) = app.monitors.lock().values().fold((0.0, 0), |(s, n), m| {
+        match m.get("type").and_then(Value::as_str) {
+            Some("ddcci") | Some("wmi") => (s + m.get("brightness").and_then(Value::as_f64).unwrap_or(0.0), n + 1),
+            _ => (s, n),
+        }
+    });
+    if n > 0 {
+        let avg = (sum / n as f64).floor() as i64;
+        let _ = tray.set_tooltip(Some(format!("Twinkle Tray ({avg}%)")));
+    }
+}
