@@ -45,6 +45,22 @@ pub struct App {
     known_write: Mutex<KnownWrite>,
     recently_interacted_until: Mutex<Option<Instant>>,
     monitor_rules: Value,
+    /// `displaysMayBeIdleBlocks`: while a display event is handled, skip the displays in the
+    /// skip-reapply rules.
+    display_blocks: std::sync::atomic::AtomicUsize,
+}
+
+/// A block from `block_bad_displays()`. Call `release()` when the event work is done.
+pub struct DisplayBlock(());
+
+impl DisplayBlock {
+    /// `block.release()`: end the block 800 ms later, as the original does.
+    pub fn release(self) {
+        thread::spawn(|| {
+            thread::sleep(Duration::from_millis(800));
+            app().display_blocks.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
 }
 
 /// The debounce state of the known-displays file.
@@ -87,6 +103,7 @@ impl App {
             known_displays: Mutex::new(None),
             known_write: Mutex::new(KnownWrite { deadline: None, timer_running: false }),
             recently_interacted_until: Mutex::new(None),
+            display_blocks: std::sync::atomic::AtomicUsize::new(0),
             monitor_rules,
         });
         let _ = APP.set(app.clone());
@@ -111,6 +128,7 @@ impl App {
             if truthy(Some(&a.settings.get_key("brightnessAtStartup"))) {
                 a.set_known_brightness();
             }
+            crate::schedule::check_at_startup(&a);
             // Let the panel page finish its first render, then trim it while it is hidden.
             thread::sleep(Duration::from_secs(5));
             panel::trim_if_hidden(&a);
@@ -254,6 +272,16 @@ impl App {
         }
         if new.contains_key("icon") {
             tray::update_icon(self);
+        }
+        if new.contains_key("adjustmentTimes")
+            || new.contains_key("adjustmentTimeLatitude")
+            || new.contains_key("adjustmentTimeLongitude")
+            || new.contains_key("adjustmentTimeAnimate")
+        {
+            crate::schedule::settings_changed();
+        }
+        if new.keys().any(|k| k.starts_with("detectIdle")) {
+            crate::idle::settings_changed();
         }
         if new.contains_key("hotkeys") {
             crate::hotkeys::apply();
@@ -417,9 +445,13 @@ impl App {
     }
 
     /// The overlay type of the active profile ("normal" means: use the default).
-    /// Profiles come in a later step; until then there is no active profile.
     pub fn profile_overlay_type(&self) -> Option<String> {
-        None
+        crate::profiles::current_overlay_type()
+    }
+
+    /// `currentProfile?.setBrightness`: an active profile owns the brightness.
+    pub fn profile_sets_brightness(&self) -> bool {
+        crate::profiles::current_sets_brightness()
     }
 
     /// True when the monitors were read within `d` (`lastRefreshMonitors` in electron.js).
@@ -435,6 +467,36 @@ impl App {
 
     fn updates_paused(&self) -> bool {
         matches!(*self.paused_updates_until.lock(), Some(t) if Instant::now() < t)
+    }
+
+    /// `blockBadDisplays()`
+    pub fn block_bad_displays(&self) -> DisplayBlock {
+        self.display_blocks.fetch_add(1, Ordering::SeqCst);
+        DisplayBlock(())
+    }
+
+    /// `shouldSkipDisplay()`: true for a display in the skip-reapply rules while an event runs.
+    pub fn should_skip_display(&self, hwid1: &str, skip_event_check: bool) -> bool {
+        if self.display_blocks.load(Ordering::SeqCst) == 0 && !skip_event_check {
+            return false;
+        }
+        let in_list = |v: &Value| v.as_array().is_some_and(|l| l.iter().any(|x| x.as_str() == Some(hwid1)));
+        in_list(&self.monitor_rules["skipReapply"]) || in_list(&self.settings.get_key("userSkipReapply"))
+    }
+
+    /// `hasRecentlyInteracted`
+    pub fn recently_interacted(&self) -> bool {
+        matches!(*self.recently_interacted_until.lock(), Some(t) if Instant::now() < t)
+    }
+
+    /// `setRecentlyInteracted(false)`
+    pub fn clear_recently_interacted(&self) {
+        *self.recently_interacted_until.lock() = None;
+    }
+
+    /// True for 500 ms after the app itself set a WMI brightness (`ignoreBrightnessEvent`).
+    pub fn brightness_event_ignored(&self) -> bool {
+        matches!(*self.ignore_brightness_event_until.lock(), Some(t) if Instant::now() < t)
     }
 
     pub fn set_recently_interacted(&self) {
@@ -526,6 +588,9 @@ impl App {
         };
         let Some(key) = key else { return };
         let Some(monitor) = mons.get_mut(&key) else { return };
+        if self.should_skip_display(monitor["hwid"][1].as_str().unwrap_or(""), false) {
+            return;
+        }
 
         let mkey = monitor.get("key").and_then(Value::as_str).unwrap_or("").to_string();
         if truthy(settings["hideDisplays"].get(&mkey)) && settings["hideDisplays"][&mkey] == json!(true) {
@@ -682,6 +747,10 @@ impl App {
     /// `updateKnownDisplays()`: save 3 s after the last change.
     /// One timer thread at most: a slider drag moves the deadline and does not start new threads.
     pub fn update_known_displays(&self, immediate: bool) {
+        // Skip while the user is idle: the dimmed levels are not the levels to keep.
+        if crate::idle::is_user_idle() {
+            return;
+        }
         if immediate {
             self.known_write.lock().deadline = None;
             self.write_known_displays();
@@ -722,12 +791,31 @@ impl App {
 
     /// `setKnownBrightness()`
     pub fn set_known_brightness(&self) {
-        let mut known = self.get_known_displays(false);
+        let known = self.get_known_displays(false);
+        self.apply_profile(known);
+    }
+
+    /// The known levels by monitor key (for debug logs).
+    pub fn get_known_levels(&self) -> Vec<(String, Value)> {
+        self.get_known_displays(false).iter().map(|(k, v)| (k.clone(), v["brightness"].clone())).collect()
+    }
+
+    /// The monitors and levels that `set_known_brightness` would apply now.
+    pub fn known_displays_snapshot(&self) -> Map<String, Value> {
+        self.update_known_displays(true);
+        self.get_known_displays(false)
+    }
+
+    /// `applyProfile()` without a transition: set each display of `known` to its level.
+    pub fn apply_profile(&self, mut known: Map<String, Value>) {
         self.apply_order(&mut known);
         self.apply_remaps(&mut known);
         let settings = self.settings.get();
         for m in known.values() {
             let t = m.get("type").and_then(Value::as_str).unwrap_or("none");
+            if self.should_skip_display(m["hwid"][1].as_str().unwrap_or(""), false) {
+                continue;
+            }
             if t == "wmi" || t == "studio-display" || (t == "ddcci" && truthy(m.get("brightnessType"))) {
                 let key = m.get("key").and_then(Value::as_str).unwrap_or("");
                 let mut b = m.get("brightness").and_then(Value::as_f64).unwrap_or(50.0);
@@ -789,6 +877,7 @@ impl App {
         if self.known_write.lock().deadline.is_some() {
             self.update_known_displays(true);
         }
+        crate::scroll::stop();
         self.handle.exit(0);
     }
 }
@@ -1051,8 +1140,9 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
                 "settingsPath": crate::settings::settings_path().to_string_lossy(),
             }),
         ),
-        // The window history feeds app profiles, which come later in phase 2.
-        "get-window-history" => a.emit_to(crate::settings_window::SETTINGS_LABEL, "window-history", json!([])),
+        "get-window-history" => {
+            a.emit_to(crate::settings_window::SETTINGS_LABEL, "window-history", crate::profiles::window_history())
+        }
         "save-report" => {
             if let Some(path) = a.save_report() {
                 open_in_notepad(&path);

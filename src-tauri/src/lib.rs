@@ -4,10 +4,15 @@
 
 pub mod app;
 pub mod backend;
+pub mod events;
 pub mod hotkeys;
+pub mod idle;
 pub mod localization;
 pub mod panel;
 pub mod settings;
+pub mod profiles;
+pub mod schedule;
+pub mod scroll;
 pub mod settings_window;
 pub mod startup;
 pub mod theme;
@@ -30,6 +35,14 @@ pub fn run() {
             let a = app::App::init(handle);
             tray::create_tray(&a)?;
             hotkeys::start();
+            schedule::start();
+            idle::start();
+            profiles::start();
+            // The original adds its event listeners 5 s after start.
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                events::start();
+            });
             // Debug aid: `--show-panel` opens the flyout after start, as a tray click does.
             if cfg!(debug_assertions) && std::env::args().any(|x| x == "--show-panel") {
                 std::thread::spawn(|| {

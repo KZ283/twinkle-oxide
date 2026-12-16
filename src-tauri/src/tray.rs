@@ -47,7 +47,7 @@ pub fn create_tray(app: &App) -> tauri::Result<()> {
             TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
                 panel::toggle_tray(get_app(), true);
             }
-            TrayIconEvent::Move { .. } => {
+            TrayIconEvent::Move { rect, .. } => {
                 let mut last = LAST_MOUSE_MOVE.lock();
                 if matches!(*last, Some(t) if t.elapsed() < Duration::from_millis(500)) {
                     return;
@@ -57,6 +57,9 @@ pub fn create_tray(app: &App) -> tauri::Result<()> {
                 let a = get_app();
                 a.try_eager_update(false);
                 a.emit("panel-unsleep", ());
+                let pos = rect.position.to_physical::<i32>(1.0);
+                let size = rect.size.to_physical::<i32>(1.0);
+                crate::scroll::on_tray_move(pos.x, pos.y, size.width, size.height);
             }
             _ => {}
         });
@@ -75,10 +78,10 @@ fn build_menu(app: &App) -> tauri::Result<Menu<Wry>> {
     let has_tod = s["adjustmentTimes"].as_array().map(|a| !a.is_empty()).unwrap_or(false);
     let has_idle = truthy(s.get("detectIdleTimeEnabled"));
     if has_tod {
-        menu.append(&CheckMenuItem::with_id(h, "pause-tod", t(app, "GENERIC_PAUSE_TOD"), true, false, None::<&str>)?)?;
+        menu.append(&CheckMenuItem::with_id(h, "pause-tod", t(app, "GENERIC_PAUSE_TOD"), true, crate::schedule::PAUSED.load(std::sync::atomic::Ordering::SeqCst), None::<&str>)?)?;
     }
     if has_idle {
-        menu.append(&CheckMenuItem::with_id(h, "pause-idle", t(app, "GENERIC_PAUSE_IDLE"), true, false, None::<&str>)?)?;
+        menu.append(&CheckMenuItem::with_id(h, "pause-idle", t(app, "GENERIC_PAUSE_IDLE"), true, crate::idle::PAUSED.load(std::sync::atomic::Ordering::SeqCst), None::<&str>)?)?;
     }
     // Profiles submenu
     if let Some(profiles) = s["profiles"].as_array() {
@@ -106,6 +109,7 @@ fn build_menu(app: &App) -> tauri::Result<Menu<Wry>> {
         let dbg = Submenu::new(h, "DEBUG", true)?;
         dbg.append(&MenuItem::with_id(h, "debug-restart-panel", "RESTART PANEL", true, None::<&str>)?)?;
         dbg.append(&MenuItem::with_id(h, "debug-hide-panel", "HIDE PANEL", true, None::<&str>)?)?;
+        dbg.append(&MenuItem::with_id(h, "debug-tod", "DO CURRENT TOD", true, None::<&str>)?)?;
         menu.append(&dbg)?;
     }
     menu.append(&MenuItem::with_id(h, "quit", t(app, "GENERIC_QUIT"), true, None::<&str>)?)?;
@@ -123,8 +127,19 @@ fn on_menu_event(id: &str) {
         "quit" => a.quit(),
         "debug-restart-panel" => panel::restart_panel(a),
         "debug-hide-panel" => panel::show_panel(a, false),
-        // Phase 2: time adjustments, idle detection and profiles.
-        _ => {}
+        "debug-tod" => crate::schedule::apply_now(),
+        // The check items flip their own mark on a click. Keep the flags in step.
+        "pause-tod" => {
+            crate::schedule::PAUSED.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        "pause-idle" => {
+            crate::idle::PAUSED.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        other => {
+            if let Some(i) = other.strip_prefix("profile-").and_then(|i| i.parse::<usize>().ok()) {
+                std::thread::spawn(move || crate::profiles::apply_profile_brightness_index(get_app(), i));
+            }
+        }
     }
 }
 
