@@ -34,7 +34,7 @@ DDC/CI monitor (HDR on), rustc 1.100.1.
 
 | | Original (Electron) | Rust port |
 |---|---:|---:|
-| Size on disk | 297 MB | 5.6 MB exe (WebView2 is part of Windows) |
+| Size on disk | 297 MB | 7.0 MB exe (WebView2 is part of Windows) |
 | Working set | 90 MB | 57–108 MB |
 | Private memory | 221 MB | 227 MB |
 
@@ -44,9 +44,10 @@ Most of the memory of the Rust port belongs to the WebView2 processes of the pan
 
 - **Backend start.** The original starts a new Node.js process and loads its native modules.
   The Rust port starts one thread. Caution: the original also runs a DDC/CI method test at start
-  when `preferredDDCCIMethod` is `auto` (the default). With that test, its backend start took
-  **24,174 ms**. The Rust port does not run this test yet, so the table uses the original
-  without the test.
+  when `preferredDDCCIMethod` is `auto`. With that test, its backend start took **24,174 ms**.
+  The table uses the original without the test. The Rust port now runs the same test on its
+  monitor thread: 2,287 ms for "accurate" and 2,407 ms for "fast" on the test PC (from the app
+  log, one run).
 - **Refreshes.** The Rust port does the same Win32, WMI and DDC/CI calls, but without the
   JavaScript layer and without the JSON copies between processes.
   The biggest gain is in the refresh when the panel opens: 170 ms to 78 ms.

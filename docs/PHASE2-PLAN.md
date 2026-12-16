@@ -1,7 +1,7 @@
 # Phase 2 plan: the rest of the port
 
-Status on 2026-12-16: phase 1 (core) and the settings window are done. This file lists the
-remaining work, in the order to do it. Each step ends with a test, a commit and a push.
+Status on 2026-12-16: steps 1 to 9 are done. Step 10 waits for a decision. This file lists the
+work in the order it was done. Each step ended with a test and a commit.
 
 Rules for every step:
 
