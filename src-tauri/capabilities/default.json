@@ -1,7 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Panel and settings windows may call the app IPC command and listen for events.",
+  "description": "The app windows may only call the IPC command of the app and listen for its events.",
   "windows": ["panel", "settings", "intro"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "allow-ipc-send",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

@@ -28,14 +28,14 @@ pub fn run() {
             let a = app::App::init(handle);
             tray::create_tray(&a)?;
             // Debug aid: `--show-panel` opens the flyout after start, as a tray click does.
-            if std::env::args().any(|x| x == "--show-panel") {
+            if cfg!(debug_assertions) && std::env::args().any(|x| x == "--show-panel") {
                 std::thread::spawn(|| {
                     std::thread::sleep(std::time::Duration::from_secs(3));
                     panel::toggle_tray(app::app(), true);
                 });
             }
             // Debug aid: `--keep-panel` does not hide the flyout when it loses focus.
-            let keep_panel = std::env::args().any(|x| x == "--keep-panel");
+            let keep_panel = cfg!(debug_assertions) && std::env::args().any(|x| x == "--keep-panel");
             if let Some(win) = tauri_app.get_webview_window(panel::PANEL_LABEL).filter(|_| !keep_panel) {
                 win.on_window_event(|event| {
                     if let WindowEvent::Focused(false) = event {

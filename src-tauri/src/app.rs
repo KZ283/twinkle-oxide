@@ -658,7 +658,7 @@ impl App {
             let known = a.get_known_displays(true);
             *a.known_displays.lock() = Some(known.clone());
             if let Ok(t) = serde_json::to_string(&known) {
-                let _ = fs::write(known_displays_path(), t);
+                let _ = crate::util::write_atomic(&known_displays_path(), t);
             }
         };
         if immediate {
@@ -753,11 +753,87 @@ pub fn shell_open(target: &str) {
     }
 }
 
-/// The single IPC entry point. `window.ipc.send(channel, data)` in the web UI calls this.
-#[tauri::command]
+// ---------------------------------------------------------------- IPC input checks
+//
+// The web views are local and run under a strict CSP, but the IPC boundary still treats
+// all input as untrusted: every value is type-checked and range-checked here, before it
+// can reach a setting, a file or a monitor.
+
+/// A finite number in [min, max], or None.
+fn ipc_num(v: Option<&Value>, min: f64, max: f64) -> Option<f64> {
+    let n = match v? {
+        Value::Number(n) => n.as_f64()?,
+        Value::String(s) => s.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    (n.is_finite() && n >= min && n <= max).then_some(n)
+}
+
+/// A monitor id or hwid string with a sane length and no control characters.
+fn ipc_monitor_id(v: Option<&Value>) -> Option<String> {
+    let s = v?.as_str()?;
+    (!s.is_empty() && s.len() <= 512 && !s.chars().any(char::is_control)).then(|| s.to_string())
+}
+
+/// A VCP code: an integer 0..=255, as a number or as a "0x.." / decimal string.
+fn ipc_vcp_code(v: Option<&Value>) -> Option<u32> {
+    let code = match v? {
+        Value::Number(n) => {
+            let f = n.as_f64()?;
+            (f.fract() == 0.0).then_some(f as i64)?
+        }
+        Value::String(s) => crate::backend::parse_int_js(s)? as i64,
+        _ => return None,
+    };
+    (0..=0xFF).contains(&code).then_some(code as u32)
+}
+
+/// Setting keys that the UI may write but that have no default value.
+const EXTRA_SETTING_KEYS: &[(&str, u8)] = &[("linkedLevelsActive", 1)];
+/// Setting keys that only the app itself writes.
+const PROTECTED_SETTING_KEYS: &[&str] = &["uuid", "udpKey", "settingsVer", "settingsBuild", "analytics"];
+
+/// Only setting keys that the app knows, with the JSON type of their default.
+/// Unknown keys, protected keys and values of the wrong type from a web view are dropped.
+fn filter_settings(new: Map<String, Value>) -> Map<String, Value> {
+    let defaults = crate::settings::default_settings();
+    new.into_iter()
+        .filter(|(k, v)| {
+            if PROTECTED_SETTING_KEYS.contains(&k.as_str()) {
+                return false;
+            }
+            if let Some((_, kind)) = EXTRA_SETTING_KEYS.iter().find(|(name, _)| name == k) {
+                return json_kind(v) == *kind;
+            }
+            match defaults.get(k) {
+                // The original uses `false` and null as "not set", so those defaults accept any type.
+                Some(d) => d.is_null() || *d == Value::Bool(false) || json_kind(d) == json_kind(v),
+                None => false,
+            }
+        })
+        .collect()
+}
+
+fn json_kind(v: &Value) -> u8 {
+    match v {
+        Value::Null => 0,
+        Value::Bool(_) => 1,
+        Value::Number(_) => 2,
+        Value::String(_) => 3,
+        Value::Array(_) => 4,
+        Value::Object(_) => 5,
+    }
+}
+
+/// The single IPC entry point. `window.ttIpc.send(channel, data)` in the web UI calls this.
+/// It runs on a worker thread (async), so a slow handler does not block the UI thread.
+#[tauri::command(async)]
 pub fn ipc_send(channel: String, data: Option<Value>) {
     let a = app().clone();
     let data = data.unwrap_or(Value::Null);
+    if channel.len() > 64 {
+        return;
+    }
     #[cfg(debug_assertions)]
     if channel != "log" && channel != "mica-wallpaper-data" {
         eprintln!("[ipc] {channel} {}", data.to_string().chars().take(120).collect::<String>());
@@ -766,6 +842,10 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
         "request-localization" => a.emit("localization-updated", a.localization.lock().clone()),
         "send-settings" => {
             let new = data.get("newSettings").and_then(Value::as_object).cloned().unwrap_or_default();
+            let new = filter_settings(new);
+            if new.is_empty() {
+                return;
+            }
             let send_update = data.get("sendUpdate").and_then(Value::as_bool).unwrap_or(true);
             a.write_settings(new, true, send_update);
         }
@@ -789,10 +869,15 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
             a.get_theme_registry();
         }
         "update-brightness" => {
+            let Some(level) = ipc_num(data.get("level"), 0.0, 100.0) else { return };
+            let index = match data.get("index") {
+                Some(Value::Number(n)) if n.as_u64().is_some_and(|i| i < 64) => Value::Number(n.clone()),
+                v => match ipc_monitor_id(v) {
+                    Some(id) => Value::String(id),
+                    None => return,
+                },
+            };
             a.set_recently_interacted();
-            let level = data.get("level").and_then(Value::as_f64).unwrap_or(50.0);
-            let index = data.get("index").cloned().unwrap_or(Value::Null);
-            // updateBrightness() runs on the UI thread in the original. The worker queue keeps it fast.
             a.update_brightness(&index, level, true, &json!("brightness"), true);
         }
         "request-monitors" => a.emit("monitors-updated", a.monitors.lock().clone()),
@@ -808,14 +893,22 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
         }
         "flush-vcp-cache" => a.thread.send(Cmd::FlushVcp),
         "get-refreshing" => a.emit("isRefreshing", a.is_refreshing.load(Ordering::SeqCst)),
-        "log" => eprintln!("[panel] {}", data),
+        "log" => {
+            // Strip control characters, so a web view cannot forge log lines.
+            let text: String = data.to_string().chars().filter(|c| !c.is_control()).take(500).collect();
+            eprintln!("[panel] {text}");
+        }
         "pause-updates" => a.pause_monitor_updates(),
         "open-url" => match data.as_str() {
             Some("privacy-policy") => shell_open("https://twinkletray.com/privacy-policy.html"),
             Some("troubleshooting-features") => shell_open("https://github.com/xanderfrangos/twinkle-tray/wiki/Display-Detection-&-Support-Issues#disabling-monitor-detection-methods-available-in-v1140"),
             _ => {}
         },
-        "panel-height" => panel::on_panel_height(&a, data.as_f64().unwrap_or(300.0)),
+        "panel-height" => {
+            if let Some(h) = ipc_num(Some(&data), 0.0, 4000.0) {
+                panel::on_panel_height(&a, h);
+            }
+        }
         "panel-hidden" => panel::on_panel_hidden(&a),
         "blur-panel" => panel::show_panel(&a, false),
         "show-acrylic" => a.emit("set-acrylic-show", ()),
@@ -825,25 +918,40 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
             a.sleep_displays(mode, 1000);
         }
         "sleep-display" => {
-            let hwid = data.as_str().unwrap_or("").to_string();
-            let a2 = a.clone();
-            thread::spawn(move || a2.turn_off_display_ddc(&hwid, true));
+            let Some(hwid) = ipc_monitor_id(Some(&data)) else { return };
+            // Only a display that the app knows may get the power command.
+            let known = a.monitors.lock().values().any(|m| {
+                m["hwid"].as_array().map(|h| h.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("#")).as_deref() == Some(hwid.as_str())
+            });
+            if known {
+                a.turn_off_display_ddc(&hwid, true);
+            }
         }
         "set-vcp" => {
+            let (Some(monitor), Some(code), Some(value)) =
+                (ipc_monitor_id(data.get("monitor")), ipc_vcp_code(data.get("code")), ipc_num(data.get("value"), 0.0, 65535.0))
+            else {
+                return;
+            };
             a.set_recently_interacted();
-            let monitor = data.get("monitor").cloned().unwrap_or(Value::Null);
-            let value = data.get("value").and_then(Value::as_f64).unwrap_or(0.0);
-            let code = data.get("code").cloned().unwrap_or(Value::Null);
-            a.update_brightness_throttle(monitor, value, false, true, code);
+            a.update_brightness_throttle(json!(monitor), value, false, true, json!(code));
         }
         "set-sdr-brightness" => {
+            let (Some(monitor), Some(value)) = (ipc_monitor_id(data.get("monitor")), ipc_num(data.get("value"), 0.0, 100.0)) else {
+                return;
+            };
             a.set_recently_interacted();
-            let monitor = data.get("monitor").cloned().unwrap_or(Value::Null);
-            let value = data.get("value").and_then(Value::as_f64).unwrap_or(0.0);
-            a.update_brightness_throttle(monitor, value, false, true, json!("sdr"));
+            a.update_brightness_throttle(json!(monitor), value, false, true, json!("sdr"));
         }
         "get-mica-wallpaper" => panel::send_mica_wallpaper(&a),
-        "mica-wallpaper-data" => panel::on_mica_wallpaper_data(&a, data.as_str().unwrap_or("")),
+        "mica-wallpaper-data" => {
+            // Only a JPEG data URL of sane size (the panel makes a ~500 px wide JPEG).
+            if let Some(s) = data.as_str().filter(|s| s.len() <= 8 * 1024 * 1024 && s.starts_with("data:image/jpeg;base64,")) {
+                panel::on_mica_wallpaper_data(&a, s);
+            } else {
+                panel::on_mica_wallpaper_data(&a, "");
+            }
+        }
         "mica-wallpaper-same" => panel::on_mica_wallpaper_same(&a),
         _ => log::debug!("Unhandled IPC channel: {}", channel),
     }

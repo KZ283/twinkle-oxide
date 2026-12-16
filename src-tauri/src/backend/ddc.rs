@@ -260,7 +260,8 @@ fn get_vcp_raw(h: HANDLE, code: u8) -> Option<[u32; 2]> {
 
 fn read_capabilities(h: HANDLE) -> Option<String> {
     let mut len = 0u32;
-    if unsafe { GetCapabilitiesStringLength(h, &mut len) } == 0 || len == 0 {
+    // MCCS strings are a few hundred bytes. A larger length is a driver or monitor fault.
+    if unsafe { GetCapabilitiesStringLength(h, &mut len) } == 0 || len == 0 || len > 64 * 1024 {
         return None;
     }
     let mut buf = vec![0u8; len as usize];

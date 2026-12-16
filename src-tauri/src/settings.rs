@@ -188,6 +188,9 @@ impl Settings {
             Ok(text) => {
                 if let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text) {
                     merge(&mut settings, saved);
+                } else {
+                    // The next save replaces a damaged file. Keep a copy for the user.
+                    let _ = fs::copy(settings_path(), settings_path().with_extension("json.bak"));
                 }
             }
             Err(_) => {
@@ -262,7 +265,7 @@ impl Settings {
             let n = l.len() - l.trim_start_matches(' ').len();
             format!("{}{}", "\t".repeat(n / 2), &l[n..])
         }).collect::<Vec<_>>().join("\n");
-        let _ = fs::write(settings_path(), text);
+        let _ = crate::util::write_atomic(&settings_path(), text);
     }
 
     /// `reset-settings`

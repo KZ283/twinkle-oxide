@@ -13,6 +13,14 @@ pub fn from_wide(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..len])
 }
 
+/// Write a file atomically: write a temporary file in the same folder, then rename it.
+/// A crash or power loss during the write cannot leave a half-written settings file.
+pub fn write_atomic(path: &std::path::Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, contents)?;
+    std::fs::rename(&tmp, path)
+}
+
 /// `vcpStr()`: format a VCP code as "0x10", "0xD6", ...
 pub fn vcp_str(code: u32) -> String {
     format!("0x{:X}", code)
