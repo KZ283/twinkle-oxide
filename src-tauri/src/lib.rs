@@ -41,9 +41,7 @@ pub fn run() {
                     if let WindowEvent::Focused(false) = event {
                         // mainWindow.on("blur"): hide the panel.
                         if panel::is_visible() {
-                            let a = app::app();
-                            a.emit("panelBlur", ());
-                            panel::show_panel(a, false);
+                            panel::show_panel(app::app(), false);
                         }
                     }
                 });

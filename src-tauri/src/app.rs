@@ -42,9 +42,15 @@ pub struct App {
     pub last_theme: Mutex<Value>,
     pub localization: Mutex<Value>,
     known_displays: Mutex<Option<Map<String, Value>>>,
-    known_write_gen: Mutex<u64>,
+    known_write: Mutex<KnownWrite>,
     recently_interacted_until: Mutex<Option<Instant>>,
     monitor_rules: Value,
+}
+
+/// The debounce state of the known-displays file.
+struct KnownWrite {
+    deadline: Option<Instant>,
+    timer_running: bool,
 }
 
 #[derive(Clone)]
@@ -79,7 +85,7 @@ impl App {
             last_theme: Mutex::new(Value::Bool(false)),
             localization: Mutex::new(json!({ "detected": "en", "default": {}, "desired": {}, "all": [], "languages": [] })),
             known_displays: Mutex::new(None),
-            known_write_gen: Mutex::new(0),
+            known_write: Mutex::new(KnownWrite { deadline: None, timer_running: false }),
             recently_interacted_until: Mutex::new(None),
             monitor_rules,
         });
@@ -105,6 +111,9 @@ impl App {
             if truthy(Some(&a.settings.get_key("brightnessAtStartup"))) {
                 a.set_known_brightness();
             }
+            // Let the panel page finish its first render, then trim it while it is hidden.
+            thread::sleep(Duration::from_secs(5));
+            panel::trim_if_hidden(&a);
         });
         app
     }
@@ -643,32 +652,53 @@ impl App {
         known
     }
 
-    /// `updateKnownDisplays()`: save after 3 s.
+    fn write_known_displays(&self) {
+        let known = self.get_known_displays(true);
+        *self.known_displays.lock() = Some(known.clone());
+        if let Ok(t) = serde_json::to_string(&known) {
+            let _ = crate::util::write_atomic(&known_displays_path(), t);
+        }
+    }
+
+    /// `updateKnownDisplays()`: save 3 s after the last change.
+    /// One timer thread at most: a slider drag moves the deadline and does not start new threads.
     pub fn update_known_displays(&self, immediate: bool) {
-        let gen = {
-            let mut g = self.known_write_gen.lock();
-            *g += 1;
-            *g
-        };
-        let a = app().clone();
-        let run = move || {
-            if *a.known_write_gen.lock() != gen {
+        if immediate {
+            self.known_write.lock().deadline = None;
+            self.write_known_displays();
+            return;
+        }
+        {
+            let mut w = self.known_write.lock();
+            w.deadline = Some(Instant::now() + Duration::from_secs(3));
+            if w.timer_running {
                 return;
             }
-            let known = a.get_known_displays(true);
-            *a.known_displays.lock() = Some(known.clone());
-            if let Ok(t) = serde_json::to_string(&known) {
-                let _ = crate::util::write_atomic(&known_displays_path(), t);
-            }
-        };
-        if immediate {
-            run();
-        } else {
-            thread::spawn(move || {
-                thread::sleep(Duration::from_secs(3));
-                run();
-            });
+            w.timer_running = true;
         }
+        let a = app().clone();
+        thread::spawn(move || loop {
+            let wait = {
+                let mut w = a.known_write.lock();
+                match w.deadline {
+                    Some(t) if Instant::now() < t => t - Instant::now(),
+                    Some(_) => {
+                        w.deadline = None;
+                        w.timer_running = false;
+                        Duration::ZERO
+                    }
+                    None => {
+                        w.timer_running = false;
+                        return;
+                    }
+                }
+            };
+            if wait.is_zero() {
+                a.write_known_displays();
+                return;
+            }
+            thread::sleep(wait);
+        });
     }
 
     /// `setKnownBrightness()`
@@ -737,6 +767,9 @@ impl App {
 
     pub fn quit(&self) {
         self.settings.save_now();
+        if self.known_write.lock().deadline.is_some() {
+            self.update_known_displays(true);
+        }
         self.handle.exit(0);
     }
 }
@@ -953,6 +986,58 @@ pub fn ipc_send(channel: String, data: Option<Value>) {
             }
         }
         "mica-wallpaper-same" => panel::on_mica_wallpaper_same(&a),
-        _ => log::debug!("Unhandled IPC channel: {}", channel),
+        // Unknown channels are ignored (the original's later-phase channels land here).
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_must_be_finite_and_in_range() {
+        assert_eq!(ipc_num(Some(&json!(50)), 0.0, 100.0), Some(50.0));
+        assert_eq!(ipc_num(Some(&json!("42")), 0.0, 100.0), Some(42.0));
+        assert_eq!(ipc_num(Some(&json!(101)), 0.0, 100.0), None);
+        assert_eq!(ipc_num(Some(&json!(-1)), 0.0, 100.0), None);
+        assert_eq!(ipc_num(Some(&json!("NaN")), 0.0, 100.0), None);
+        assert_eq!(ipc_num(Some(&json!(true)), 0.0, 100.0), None);
+        assert_eq!(ipc_num(None, 0.0, 100.0), None);
+    }
+
+    #[test]
+    fn vcp_codes_are_bytes() {
+        assert_eq!(ipc_vcp_code(Some(&json!(0x12))), Some(0x12));
+        assert_eq!(ipc_vcp_code(Some(&json!("0xD6"))), Some(0xD6));
+        assert_eq!(ipc_vcp_code(Some(&json!(256))), None);
+        assert_eq!(ipc_vcp_code(Some(&json!(-1))), None);
+        assert_eq!(ipc_vcp_code(Some(&json!(1.5))), None);
+    }
+
+    #[test]
+    fn monitor_ids_reject_control_characters() {
+        let id = r"\\?\DISPLAY#ACR0408#5&2e7612e0&0&UID4357";
+        assert_eq!(ipc_monitor_id(Some(&json!(id))).as_deref(), Some(id));
+        assert_eq!(ipc_monitor_id(Some(&json!("a\nb"))), None);
+        assert_eq!(ipc_monitor_id(Some(&json!(""))), None);
+        assert_eq!(ipc_monitor_id(Some(&json!("x".repeat(600)))), None);
+    }
+
+    #[test]
+    fn settings_filter_drops_unknown_protected_and_mistyped_keys() {
+        let input = json!({
+            "theme": "dark",
+            "linkedLevelsActive": true,
+            "overrideTaskbarPosition": "TOP",
+            "uuid": "attacker",
+            "analytics": true,
+            "bogus": 1,
+            "updateInterval": "fast",
+            "linkedLevelsActive2": true
+        });
+        let out = filter_settings(input.as_object().unwrap().clone());
+        let keys: Vec<&str> = out.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["theme", "linkedLevelsActive", "overrideTaskbarPosition"]);
     }
 }

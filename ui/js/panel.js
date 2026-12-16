@@ -45,7 +45,8 @@
     linkedLevelsActive: false,
     names: {},
     update: false,
-    sleeping: false,
+    // The panel window starts hidden. tray-clicked wakes it (sleepUpdated: false).
+    sleeping: true,
     isRefreshing: window.isRefreshing,
     updateInterval: 500,
     remaps: {},
@@ -210,10 +211,21 @@
     }
   }
 
+  // While the panel is hidden, syncBrightness() sends nothing: window.updateBrightness()
+  // drops calls when the panel is not shown. So the timer runs only while the panel is shown,
+  // and a hidden panel does not wake the CPU.
   let updateTimer = null;
+  const timerNeeded = () => !state.sleeping;
+  function tick() {
+    syncBrightness();
+    if (!timerNeeded()) {
+      clearInterval(updateTimer);
+      updateTimer = null;
+    }
+  }
   function resetBrightnessInterval() {
     if (updateTimer) clearInterval(updateTimer);
-    updateTimer = setInterval(syncBrightness, state.updateInterval || 500);
+    updateTimer = timerNeeded() ? setInterval(tick, state.updateInterval || 500) : null;
   }
 
   // ---------------------------------------------------------------- monitor rows
@@ -616,6 +628,7 @@
 
   window.addEventListener("sleepUpdated", (e) => {
     state.sleeping = e.detail;
+    resetBrightnessInterval();
     render();
   });
 

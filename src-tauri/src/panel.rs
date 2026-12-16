@@ -158,6 +158,7 @@ pub fn show_panel(app: &App, show: bool) {
             p.visible = true;
             p.show_gen += 1;
         }
+        set_memory_target(&win, false);
         reposition_panel(app);
         let _ = win.show();
         let _ = win.unminimize();
@@ -178,6 +179,8 @@ pub fn show_panel(app: &App, show: bool) {
             p.show_gen
         };
         let _ = win.set_always_on_top(false);
+        // mainWindow "blur" in the original. Escape and blur-panel come here too.
+        app.emit("panelBlur", ());
         app.emit("display-mode", "normal");
         app.emit("closePanelAnimation", ());
         // startHidePanel(): hide after 100 ms.
@@ -189,8 +192,39 @@ pub fn show_panel(app: &App, show: bool) {
             }
             if let Some(w) = panel_window(a) {
                 let _ = w.hide();
+                set_memory_target(&w, true);
             }
         });
+    }
+}
+
+/// Put the panel web view to rest (`low`) or wake it. At rest it is not visible to WebView2 and
+/// gets the low memory target, so WebView2 frees caches and trims its processes.
+fn set_memory_target(win: &WebviewWindow, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
+    let _ = win.with_webview(move |wv| unsafe {
+        let controller = wv.controller();
+        // A not-visible web view stops rendering and slows its timers, as a minimized
+        // Electron window does for the original.
+        let _ = controller.SetIsVisible(!low);
+        let Ok(core) = controller.CoreWebView2() else { return };
+        // ICoreWebView2_19 needs WebView2 Runtime 114+. Older runtimes skip this step.
+        if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
+            let level = if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            let _ = c19.SetMemoryUsageTargetLevel(level);
+        }
+    });
+}
+
+/// After start, the panel is hidden: give it the low memory target.
+pub fn trim_if_hidden(app: &App) {
+    if !is_visible() {
+        if let Some(w) = panel_window(app) {
+            set_memory_target(&w, true);
+        }
     }
 }
 

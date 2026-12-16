@@ -14,12 +14,12 @@ tauri = { version = "2", features = ["tray-icon", "image-ico"] }
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-indexmap = { version = "2", features = ["serde"] }
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 wmi = "0.17"
-log = "0.4"
+# Same version as Tauri uses. For the WebView2 memory target of the hidden panel.
+webview2-com = "0.39"
 
 [dependencies.windows]
 version = "0.62"

@@ -6,7 +6,7 @@ pub mod displayconfig;
 pub mod wmi_mon;
 
 use std::collections::HashMap;
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
@@ -163,11 +163,8 @@ impl Worker {
 
     fn run(&mut self, rx: Receiver<Cmd>) {
         loop {
-            let first = match rx.recv_timeout(Duration::from_secs(3600)) {
-                Ok(c) => c,
-                Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => return,
-            };
+            // Block until a command comes. An idle worker uses no CPU.
+            let Ok(first) = rx.recv() else { return };
             // Take all waiting commands. Keep only the newest value for each
             // brightness/VCP target, so fast slider moves do not build a backlog.
             let mut batch = vec![first];

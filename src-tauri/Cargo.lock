@@ -1652,8 +1652,6 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
- "serde",
- "serde_core",
 ]
 
 [[package]]
@@ -3616,8 +3614,6 @@ name = "twinkle-tray-rs"
 version = "1.17.2"
 dependencies = [
  "base64 0.22.1",
- "indexmap",
- "log",
  "parking_lot",
  "serde",
  "serde_json",
@@ -3625,6 +3621,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "uuid",
+ "webview2-com",
  "windows",
  "wmi",
 ]

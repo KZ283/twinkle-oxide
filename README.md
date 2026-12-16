@@ -39,6 +39,39 @@ before you build.
 Debug aids: `--show-panel` opens the flyout 3 s after start. `--keep-panel` keeps it open when it
 loses focus.
 
+## Security
+
+- The web views run under a strict CSP: scripts from the app only, no inline script, no network.
+  The JavaScript prototypes are frozen.
+- The app manifest declares the one command (`ipc_send`). The capability lets the app windows call
+  only that command and listen for events. No other Tauri API is open to the web views.
+- All IPC input is checked in Rust (`app.rs`, "IPC input checks"): brightness 0–100, VCP codes
+  0–255, monitor id length and characters, panel height, the mica image type and size. Settings
+  from a web view must use known keys with the type of their default; some keys are protected.
+- The power command goes only to a display that the app knows.
+- No shell commands are built from strings. URLs that the app opens are constants.
+- Settings files are written atomically. A damaged settings file is kept as `settings.json.bak`.
+
+## Performance
+
+- Release build: one 4.5 MB exe (LTO, `opt-level = "s"`, stripped, `panic = "abort"`).
+- The monitor worker blocks while idle and merges fast slider moves into one DDC/CI write.
+- The known-displays file is saved 3 s after the last change, with one timer thread at most.
+- The panel sync timer stops while the panel is hidden.
+- A hidden panel web view is set to not visible and to the low WebView2 memory target.
+
+Idle measurement on the development PC (60 s, panel hidden, release build):
+
+| | Rust port | Original (Electron) |
+|---|---|---|
+| Disk size | 4.5 MB exe + WebView2 (part of Windows) | 297 MB |
+| Working set | 57–108 MB | 90 MB |
+| Private memory | 227 MB | 221 MB |
+| CPU of the app process | 0.00 s | — |
+
+Most of the memory and the remaining idle CPU (about 0.1 s per 40 s) belong to the WebView2
+processes.
+
 ## License
 
 MIT. See the original project for its copyright notice.
