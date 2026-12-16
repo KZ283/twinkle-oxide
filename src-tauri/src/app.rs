@@ -255,6 +255,9 @@ impl App {
         if new.contains_key("icon") {
             tray::update_icon(self);
         }
+        if new.contains_key("hotkeys") {
+            crate::hotkeys::apply();
+        }
         if new.contains_key("profiles") || new.contains_key("isDev") {
             rebuild_tray = true;
         }
@@ -411,6 +414,17 @@ impl App {
             *self.last_eager_update.lock() = Some(Instant::now());
             self.refresh_monitors_async(force_refresh, true);
         }
+    }
+
+    /// The overlay type of the active profile ("normal" means: use the default).
+    /// Profiles come in a later step; until then there is no active profile.
+    pub fn profile_overlay_type(&self) -> Option<String> {
+        None
+    }
+
+    /// True when the monitors were read within `d` (`lastRefreshMonitors` in electron.js).
+    pub fn refreshed_within(&self, d: Duration) -> bool {
+        matches!(*self.last_eager_update.lock(), Some(t) if t.elapsed() < d)
     }
 
     /// `pauseMonitorUpdates()`

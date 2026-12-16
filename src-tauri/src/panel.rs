@@ -10,8 +10,13 @@ use parking_lot::Mutex;
 use serde_json::json;
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 use windows::Win32::Foundation::POINT;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST,
+    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WS_EX_NOACTIVATE,
+};
 
 use crate::app::{app as get_app, App};
 use crate::theme::get_taskbar_registry;
@@ -58,8 +63,11 @@ struct Display {
 }
 
 fn primary_display() -> Display {
+    display_info(unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) })
+}
+
+fn display_info(hmon: HMONITOR) -> Display {
     unsafe {
-        let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
         let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(hmon, &mut info);
         let (mut dx, mut dy) = (96u32, 96u32);
@@ -149,10 +157,175 @@ pub fn on_panel_hidden(app: &App) {
     app.emit("display-mode", "normal");
 }
 
+// ---------------------------------------------------------------- hotkey overlay
+
+struct OverlayState {
+    active: bool,
+    /// Bumped on each start. A pending hide checks it, so a new key press extends the overlay.
+    gen: u64,
+}
+
+static OVERLAY: Mutex<OverlayState> = Mutex::new(OverlayState { active: false, gen: 0 });
+
+/// How long the overlay stays after the last change (`hotkeyOverlayStart(3000)`).
+const OVERLAY_MS: u64 = 3000;
+/// While the overlay shows, put it back on top this often. A fullscreen or borderless game
+/// that makes itself topmost cannot cover it for more than this time.
+const OVERLAY_TOPMOST_MS: u64 = 250;
+
+fn panel_hwnd(win: &WebviewWindow) -> Option<HWND> {
+    win.hwnd().ok().map(|h| HWND(h.0 as _))
+}
+
+/// `currentOverlayType()`: "disabled", "safe" or "aggressive".
+pub fn current_overlay_type(app: &App) -> String {
+    if let Some(t) = app.profile_overlay_type() {
+        return t;
+    }
+    app.settings.get_key("defaultOverlayType").as_str().unwrap_or("safe").to_string()
+}
+
+/// `hotkeyOverlayStart()`: show the brightness overlay, or keep it open 3 s longer.
+pub fn overlay_start(app: &App) {
+    if current_overlay_type(app) == "disabled" || is_visible() {
+        return;
+    }
+    let (first, gen) = {
+        let mut o = OVERLAY.lock();
+        o.gen += 1;
+        let first = !o.active;
+        o.active = true;
+        (first, o.gen)
+    };
+    if first {
+        overlay_show(app, gen);
+    }
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(OVERLAY_MS));
+        if OVERLAY.lock().gen == gen {
+            overlay_hide(get_app());
+        }
+    });
+}
+
+/// `hotkeyOverlayShow()`. The panel shows in its overlay mode at the bottom center of the
+/// display with the active window, on top of other windows, and it never takes the focus:
+/// a fullscreen game keeps the focus and is not minimized.
+fn overlay_show(app: &App, gen: u64) {
+    let Some(win) = panel_window(app) else { return };
+    let Some(hwnd) = panel_hwnd(&win) else { return };
+    set_memory_target(&win, false);
+    app.emit("display-mode", "overlay");
+    app.emit("request-height", ());
+    app.emit("tray-clicked", ());
+
+    let settings = app.settings.get();
+    let mut count = {
+        let mons = app.monitors.lock();
+        mons.values()
+            .filter(|m| matches!(m.get("type").and_then(|t| t.as_str()), Some("ddcci" | "studio-display" | "wmi")))
+            .filter(|m| {
+                let key = m.get("key").and_then(|k| k.as_str()).unwrap_or("");
+                settings["hideDisplays"].get(key).and_then(|v| v.as_bool()) != Some(true)
+            })
+            .count()
+    };
+    if count > 0 && truthy(settings.get("linkedLevelsActive")) {
+        count = 1;
+    }
+    let count = count.max(1) as f64;
+    let d = display_info(unsafe { MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY) });
+    let s = d.scale;
+    let (bx, by, _, _) = d.bounds;
+    let (wx, wy, ww, wh) = d.work;
+    let px = |v: f64| (v * s).round() as i32;
+    let (x, y, w, h) = if truthy(settings.get("isWin11")) {
+        let tb = get_taskbar_registry();
+        let mut gap = if tb.auto_hide { px(tb.height as f64) } else { 0 };
+        if let Some(g) = settings["overrideTaskbarGap"].as_f64() {
+            gap = px(g);
+        }
+        let (w, h) = (px(216.0), px(14.0 + 36.0 + 28.0 * count));
+        (wx + (ww - w) / 2, wy + wh - h - gap, w, h)
+    } else {
+        let left_gap = if wx > bx { wx - bx } else { 0 };
+        (bx + px(50.0) + left_gap, by + px(60.0), px(26.0 + 40.0 * count), px(138.0))
+    };
+    let raw = hwnd.0 as isize;
+    thread::spawn(move || {
+        // Give the page one frame to switch to the overlay layout before it shows.
+        thread::sleep(Duration::from_millis(50));
+        if OVERLAY.lock().gen < gen || !OVERLAY.lock().active {
+            return;
+        }
+        let hwnd = HWND(raw as _);
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as isize);
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+        // Stay on top while the overlay shows. 12 cheap calls in 3 s, then the thread ends.
+        loop {
+            thread::sleep(Duration::from_millis(OVERLAY_TOPMOST_MS));
+            if !OVERLAY.lock().active {
+                break;
+            }
+            unsafe {
+                let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            }
+        }
+    });
+}
+
+/// Take the no-activate style off the panel, so a normal panel can take the focus.
+fn restore_activation(win: &WebviewWindow) {
+    if let Some(hwnd) = panel_hwnd(win) {
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_NOACTIVATE.0 as isize));
+            let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        }
+    }
+}
+
+/// `hotkeyOverlayHide()`
+fn overlay_hide(app: &App) {
+    {
+        let mut o = OVERLAY.lock();
+        if !o.active {
+            return;
+        }
+        o.active = false;
+    }
+    let Some(win) = panel_window(app) else { return };
+    restore_activation(&win);
+    if is_visible() {
+        return; // A tray click opened the panel: it owns the window now.
+    }
+    app.emit("panelBlur", ());
+    app.emit("display-mode", "normal");
+    let _ = win.hide();
+    set_memory_target(&win, true);
+}
+
+/// End the overlay at once, because the normal panel opens.
+fn end_overlay(win: &WebviewWindow) {
+    {
+        let mut o = OVERLAY.lock();
+        if !o.active {
+            return;
+        }
+        o.active = false;
+        o.gen += 1;
+    }
+    restore_activation(win);
+}
+
 /// `showPanel(show)`
 pub fn show_panel(app: &App, show: bool) {
     let Some(win) = panel_window(app) else { return };
     if show {
+        end_overlay(&win);
         {
             let mut p = PANEL.lock();
             p.visible = true;
