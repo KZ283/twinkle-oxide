@@ -4,7 +4,7 @@ A Rust and Tauri port of [Twinkle Tray](https://github.com/xanderfrangos/twinkle
 The original is by Xander Frangos and is MIT licensed. This port keeps its behavior, settings
 format, IPC channel names, CSS and translations.
 
-## Status: phase 1 (core)
+## Status: phase 2 (in progress)
 
 Done:
 
@@ -17,12 +17,18 @@ Done:
 - Settings in `%APPDATA%\twinkle-tray-rs`. On the first start, the app imports the settings and
   known displays of the original app.
 - Open at login (release builds only, Run key value "Twinkle Tray (Rust)").
+- Settings window: all seven pages of the original (General, Monitor Settings, DDC/CI Features,
+  Time Adjustments, Hotkeys & Shortcuts, Updates, Debug) with the original CSS, the custom title
+  bar and the mica background. The window exists only while it is open.
 
-Not done yet (phase 2): the settings window (the Settings item opens `settings.json`), the intro
-window, hotkeys, time-of-day adjustments, idle dimming, profiles, the hotkey overlay, tray scroll,
-display and power events, Apple Studio Display, UDP server and command-line arguments.
+Not done yet (phase 2): the intro window, and the backends of hotkeys, time-of-day adjustments,
+idle dimming and profiles (the settings window already edits their settings), the hotkey overlay,
+tray scroll, display and power events, Apple Studio Display, UDP server and command-line
+arguments.
 
-Left out on purpose: analytics and the update check.
+Left out on purpose: analytics, the update check and download, the "Get coordinates" button (it
+asked a web service for the location; type the coordinates in) and the UDP server options. The
+port makes no network requests.
 
 ## Build
 
@@ -47,7 +53,12 @@ loses focus.
   only that command and listen for events. No other Tauri API is open to the web views.
 - All IPC input is checked in Rust (`app.rs`, "IPC input checks"): brightness 0–100, VCP codes
   0–255, monitor id length and characters, panel height, the mica image type and size. Settings
-  from a web view must use known keys with the type of their default; some keys are protected.
+  from a web view must use known keys with the type of their default, numbers must be in range,
+  some keys take only a fixed set of values, and one message is at most 256 KB. Some keys are
+  protected (for example the UDP keys, so a web view cannot switch on remote commands).
+- Each window may send only its own channels: the settings window cannot set the panel height or
+  turn the displays off, and the panel cannot reset the settings or control the settings window.
+- The settings window builds all text from data with DOM text nodes, never with `innerHTML`.
 - The power command goes only to a display that the app knows.
 - No shell commands are built from strings. URLs that the app opens are constants.
 - Settings files are written atomically. A damaged settings file is kept as `settings.json.bak`.

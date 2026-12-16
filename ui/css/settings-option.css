@@ -1,0 +1,256 @@
+body[data-is-win11=true] .settings-option-elem, body[data-is-win11=false] .settings-option-elem {
+  width: 100%;
+  margin-bottom: 6px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  background-color: var(--page-section-bg);
+  border-radius: 4px;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel, body[data-is-win11=false] .settings-option-elem .parent-panel {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 10px;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .option-icon, body[data-is-win11=false] .settings-option-elem .parent-panel > .option-icon {
+  width: 40px;
+  text-align: center;
+  box-sizing: border-box;
+  font-size: 20px;
+  padding-left: 4px;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .content-area, body[data-is-win11=false] .settings-option-elem .parent-panel > .content-area {
+  padding: 10px;
+  margin: 0 auto 0 0;
+  flex: 1;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area, body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area {
+  padding: 10px;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area select, body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area select {
+  margin: 0;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area input[type=text], body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area input[type=number], body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area input[type=text], body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area input[type=number] {
+  margin: 0;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area .inputToggle-generic input, body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area .inputToggle-generic input {
+  order: 2;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area .inputToggle-generic .text, body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area .inputToggle-generic .text {
+  margin-left: 0;
+  margin-right: 8px;
+  margin-top: 0;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .input-area .icons-row, body[data-is-win11=false] .settings-option-elem .parent-panel > .input-area .icons-row {
+  margin: -7px -5px -11px;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .expand, body[data-is-win11=false] .settings-option-elem .parent-panel > .expand {
+  display: none;
+  width: 60px;
+  margin: 0 -10px;
+  padding-right: 4px;
+  text-align: center;
+  box-sizing: border-box;
+  user-select: none;
+  cursor: pointer;
+  align-self: stretch;
+  justify-content: center;
+  align-items: center;
+}
+body[data-is-win11=true] .settings-option-elem .parent-panel > .expand .icon, body[data-is-win11=false] .settings-option-elem .parent-panel > .expand .icon {
+  transition: transform 0.2s;
+  transform: rotate(0deg);
+  transform-origin: 50% 50%;
+}
+body[data-is-win11=true] .settings-option-elem .option-title, body[data-is-win11=false] .settings-option-elem .option-title {
+  font-size: 16px;
+  font-weight: 400;
+}
+body[data-is-win11=true] .settings-option-elem .option-description, body[data-is-win11=false] .settings-option-elem .option-description {
+  font-size: 12.5px;
+  margin-top: 2px;
+  opacity: 0.75;
+  font-family: "Segoe UI Variable Small", "Segoe UI";
+}
+body[data-is-win11=true] .settings-option-elem[data-expandable=true] .expand, body[data-is-win11=false] .settings-option-elem[data-expandable=true] .expand {
+  display: flex;
+}
+body[data-is-win11=true] .settings-option-elem[data-expandable=true] .settings-option-children, body[data-is-win11=false] .settings-option-elem[data-expandable=true] .settings-option-children {
+  display: none;
+}
+body[data-is-win11=true] .settings-option-elem[data-expandable=true][data-expanded=true] .expand .icon, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-expanded=true] .expand .icon {
+  transform: rotate(-180deg);
+}
+body[data-is-win11=true] .settings-option-elem[data-expandable=true][data-expanded=true] .parent-panel, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-expanded=true] .parent-panel {
+  border-radius: 4px 4px 0 0;
+}
+body[data-is-win11=true] .settings-option-elem[data-expandable=true][data-expanded=true] .settings-option-children, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-expanded=true] .settings-option-children {
+  display: block;
+  overflow: hidden;
+}
+body[data-is-win11=true] .settings-option-elem[data-expandable=true][data-expanded=true] .settings-option-children > .children-inner, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-expanded=true] .settings-option-children > .children-inner {
+  animation: settingsOptionChildrenIn 0.3s;
+}
+@keyframes settingsOptionChildrenIn {
+  0% {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+  10% {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0px);
+    opacity: 1;
+  }
+}
+body[data-is-win11=true] .settings-child-elem, body[data-is-win11=false] .settings-child-elem {
+  margin-top: 1px;
+}
+body[data-is-win11=true] .settings-child-elem:last-of-type > .child-panel, body[data-is-win11=false] .settings-child-elem:last-of-type > .child-panel {
+  border-radius: 0 0 4px 4px;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel, body[data-is-win11=false] .settings-child-elem > .child-panel {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  border-top: 1px solid var(--button-border);
+  padding: 5px 50px;
+  padding: 5px 20px;
+  margin-top: -1px;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .option-icon, body[data-is-win11=false] .settings-child-elem > .child-panel > .option-icon {
+  padding-right: 10px;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .content-area, body[data-is-win11=false] .settings-child-elem > .child-panel > .content-area {
+  padding: 10px 0px;
+  margin: 0 auto 0 0;
+  flex: 1;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .content-area .child-option-title, body[data-is-win11=false] .settings-child-elem > .child-panel > .content-area .child-option-title {
+  font-size: 14px;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .content-area .child-option-description, body[data-is-win11=false] .settings-child-elem > .child-panel > .content-area .child-option-description {
+  font-size: 12.5px;
+  margin-top: 2px;
+  opacity: 0.75;
+  font-family: "Segoe UI Variable Small", "Segoe UI";
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .input-area, body[data-is-win11=false] .settings-child-elem > .child-panel > .input-area {
+  padding: 10px 0;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .input-area input[type=text], body[data-is-win11=true] .settings-child-elem > .child-panel > .input-area input[type=number], body[data-is-win11=false] .settings-child-elem > .child-panel > .input-area input[type=text], body[data-is-win11=false] .settings-child-elem > .child-panel > .input-area input[type=number] {
+  margin: 0;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .input-area .inputToggle-generic input, body[data-is-win11=false] .settings-child-elem > .child-panel > .input-area .inputToggle-generic input {
+  order: 2;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+body[data-is-win11=true] .settings-child-elem > .child-panel > .input-area .inputToggle-generic .text, body[data-is-win11=false] .settings-child-elem > .child-panel > .input-area .inputToggle-generic .text {
+  margin-left: 0;
+  margin-right: 8px;
+  margin-top: 0;
+}
+
+body[data-is-win11=false] .pageSection {
+  max-width: 540px;
+}
+body[data-is-win11=false] .settings-option-elem {
+  margin: 0 -10px 20px;
+  box-shadow: none;
+  border-radius: 0;
+}
+body[data-is-win11=false] .settings-option-elem .parent-panel {
+  padding: 0;
+}
+body[data-is-win11=false] .settings-option-elem .parent-panel .input-area .inputToggle-generic input {
+  order: 0;
+  margin-left: 0;
+  margin-right: 0;
+}
+body[data-is-win11=false] .settings-option-elem .parent-panel .input-area .inputToggle-generic .text {
+  order: 3;
+  margin-left: 8px;
+}
+body[data-is-win11=false] .settings-option-elem .option-title {
+  font-size: 16px;
+  font-weight: 500;
+}
+body[data-is-win11=false] .settings-option-elem .option-description {
+  font-size: 13px;
+  margin-top: 2px;
+  opacity: 0.7;
+  font-family: "Segoe UI";
+}
+body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-force-expandable=false] .parent-panel {
+  display: flex;
+}
+body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-force-expandable=false] .settings-option-children {
+  display: block;
+}
+body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-force-expandable=false] .expand {
+  display: none !important;
+}
+body[data-is-win11=false] .settings-child-elem > .child-panel {
+  padding: 0 10px;
+}
+body[data-is-win11=false] .settings-child-elem > .child-panel > .content-area, body[data-is-win11=false] .settings-child-elem > .child-panel > .input-area {
+  padding: 7px 0;
+}
+body[data-is-win11=false] .settings-child-elem .child-option-title {
+  font-size: 14px;
+}
+body[data-is-win11=false] .settings-child-elem .child-option-description {
+  font-size: 12.5px;
+  margin-top: 2px;
+  opacity: 0.75;
+  font-family: "Segoe UI";
+}
+body[data-is-win11=false] .settings-option-elem.win10-has-background, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-force-expandable=true] {
+  background-color: var(--tray-background-base);
+  margin-left: 0px;
+  margin-top: 15px;
+}
+body[data-is-win11=false] .settings-option-elem.win10-has-background > .parent-panel, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-force-expandable=true] > .parent-panel {
+  display: flex;
+  padding: 5px 10px;
+}
+body[data-is-win11=false] .settings-option-elem.win10-has-background .settings-child-elem, body[data-is-win11=false] .settings-option-elem[data-expandable=true][data-force-expandable=true] .settings-child-elem {
+  border-top: 1px solid var(--page-background);
+  padding: 10px 10px 10px 10px;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item {
+  background-color: var(--tray-background-base);
+  margin-left: 0px;
+  margin-top: 15px;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item .input-area {
+  order: -1;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item + .input-row {
+  display: block;
+  margin-bottom: 20px;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item + .input-row p {
+  margin: 0;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item + .input-row p .button {
+  display: block;
+  width: 100%;
+  padding: 20px;
+  text-align: center;
+  box-sizing: border-box;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item .option-icon.icon {
+  margin: 0 -8px 0 -5px;
+}
+body[data-is-win11=false] .settings-option-elem.monitor-feature-item .settings-child-elem {
+  border-top: 1px solid var(--page-background);
+  padding: 10px 10px 10px 10px;
+}
+body[data-is-win11=false] .win10-stack-input > .child-panel {
+  display: block;
+}

@@ -6,3 +6,6 @@ src-tauri/gen/
 reference/
 
 .playwright-mcp/
+
+# Local screenshots (they show machine-specific monitor IDs)
+.shots/
