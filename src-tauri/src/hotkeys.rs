@@ -1,0 +1,417 @@
+//! Global hotkeys. Port of applyHotkeys() and doHotkey() of electron.js.
+//!
+//! One thread owns the registrations (`RegisterHotKey` binds a hotkey to the thread that
+//! registers it) and sleeps in `GetMessageW` until a hotkey or a re-apply message comes.
+//! It costs no CPU while no key is pressed.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
+use serde_json::{json, Map, Value};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    RegisterHotKey, UnregisterHotKey, VkKeyScanW, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetMessageW, PeekMessageW, PostThreadMessageW, MSG, PM_NOREMOVE, WM_APP, WM_HOTKEY, WM_USER,
+};
+
+use crate::app::{app as get_app, App};
+use crate::util::{min_max, truthy};
+
+/// The most hotkeys and actions the app takes from the settings.
+const MAX_HOTKEYS: usize = 64;
+const MAX_ACTIONS: usize = 16;
+const MAX_CYCLE_VALUES: usize = 32;
+
+const WM_APPLY: u32 = WM_APP + 1;
+
+static THREAD_ID: AtomicU32 = AtomicU32::new(0);
+
+/// Start the hotkey thread. It registers the hotkeys of the settings at once.
+pub fn start() {
+    thread::Builder::new()
+        .name("hotkeys".into())
+        .spawn(run)
+        .expect("could not start the hotkey thread");
+}
+
+/// `applyHotkeys()`: register the hotkeys of the settings again.
+pub fn apply() {
+    let tid = THREAD_ID.load(Ordering::SeqCst);
+    if tid != 0 {
+        unsafe {
+            let _ = PostThreadMessageW(tid, WM_APPLY, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+fn run() {
+    let mut msg = MSG::default();
+    unsafe {
+        // Make the message queue before other threads post to it.
+        let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
+        THREAD_ID.store(GetCurrentThreadId(), Ordering::SeqCst);
+    }
+    // Registration id (index + 1) -> hotkey id in the settings.
+    let mut registered: Vec<String> = Vec::new();
+    register_all(&mut registered);
+    loop {
+        let r = unsafe { GetMessageW(&mut msg, None, 0, 0) };
+        if r.0 <= 0 {
+            break;
+        }
+        match msg.message {
+            WM_HOTKEY => {
+                let index = msg.wParam.0.wrapping_sub(1);
+                if let Some(id) = registered.get(index).cloned() {
+                    // Do the work on another thread: a DDC/CI write takes up to 100 ms.
+                    thread::spawn(move || run_hotkey(&id));
+                }
+            }
+            WM_APPLY => register_all(&mut registered),
+            _ => {}
+        }
+    }
+}
+
+fn register_all(registered: &mut Vec<String>) {
+    unsafe {
+        for i in 0..registered.len() {
+            let _ = UnregisterHotKey(None, (i + 1) as i32);
+        }
+    }
+    registered.clear();
+    let a = get_app();
+    let hotkeys = a.settings.get_key("hotkeys");
+    let Some(list) = hotkeys.as_array() else { return };
+    let mut active = Vec::with_capacity(list.len());
+    for (i, hk) in list.iter().take(MAX_HOTKEYS).enumerate() {
+        let id = hotkey_id(hk, i);
+        let ok = match hk.get("accelerator").and_then(Value::as_str).and_then(parse_accelerator) {
+            Some((mods, vk)) => unsafe { RegisterHotKey(None, (registered.len() + 1) as i32, mods, vk).is_ok() },
+            None => false,
+        };
+        if ok {
+            registered.push(id);
+        }
+        active.push(ok);
+    }
+    // `hotkey.active` shows the status in the settings window. Keep it in memory only.
+    a.settings.with(|s| {
+        if let Some(list) = s.get_mut("hotkeys").and_then(Value::as_array_mut) {
+            for (hk, ok) in list.iter_mut().zip(active) {
+                if let Some(o) = hk.as_object_mut() {
+                    o.insert("active".into(), json!(ok));
+                }
+            }
+        }
+    });
+    a.send_settings();
+}
+
+fn hotkey_id(hk: &Value, index: usize) -> String {
+    match hk.get("id") {
+        Some(Value::String(s)) if !s.is_empty() && s.len() <= 64 => s.clone(),
+        _ => format!("#{index}"),
+    }
+}
+
+/// Parse an Electron accelerator ("Control+Alt+Up", "Super+num5", "F1") into modifiers and a
+/// virtual key. One key and any number of modifiers, as Electron needs.
+pub fn parse_accelerator(acc: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
+    if acc.is_empty() || acc.len() > 100 {
+        return None;
+    }
+    let mut mods = HOT_KEY_MODIFIERS(0);
+    let mut key: Option<u32> = None;
+    // "Plus" is the name for "+", so a plain split works.
+    for part in acc.split('+') {
+        let p = part.trim();
+        let lower = p.to_ascii_lowercase();
+        match lower.as_str() {
+            "control" | "ctrl" | "commandorcontrol" | "cmdorctrl" => mods |= MOD_CONTROL,
+            "alt" | "option" => mods |= MOD_ALT,
+            "altgr" => mods |= MOD_CONTROL | MOD_ALT,
+            "shift" => mods |= MOD_SHIFT,
+            "super" | "meta" | "win" | "cmd" | "command" => mods |= MOD_WIN,
+            _ => {
+                if key.is_some() {
+                    return None; // two keys
+                }
+                key = Some(key_code(p)?);
+            }
+        }
+    }
+    key.map(|k| (mods, k))
+}
+
+fn key_code(name: &str) -> Option<u32> {
+    let lower = name.to_ascii_lowercase();
+    let named = match lower.as_str() {
+        "up" | "arrowup" => 0x26,
+        "down" | "arrowdown" => 0x28,
+        "left" | "arrowleft" => 0x25,
+        "right" | "arrowright" => 0x27,
+        "space" => 0x20,
+        "plus" => 0xBB,
+        "minus" => 0xBD,
+        "tab" => 0x09,
+        "backspace" => 0x08,
+        "delete" | "del" => 0x2E,
+        "insert" | "ins" => 0x2D,
+        "return" | "enter" => 0x0D,
+        "escape" | "esc" => 0x1B,
+        "home" => 0x24,
+        "end" => 0x23,
+        "pageup" => 0x21,
+        "pagedown" => 0x22,
+        "printscreen" => 0x2C,
+        "pause" => 0x13,
+        "capslock" => 0x14,
+        "numlock" => 0x90,
+        "scrolllock" => 0x91,
+        "numdec" => 0x6E,
+        "numadd" => 0x6B,
+        "numsub" => 0x6D,
+        "nummult" => 0x6A,
+        "numdiv" => 0x6F,
+        "volumeup" | "audiovolumeup" => 0xAF,
+        "volumedown" | "audiovolumedown" => 0xAE,
+        "volumemute" | "audiovolumemute" => 0xAD,
+        "medianexttrack" | "mediatracknext" => 0xB0,
+        "mediaprevioustrack" | "mediatrackprevious" => 0xB1,
+        "mediastop" => 0xB2,
+        "mediaplaypause" => 0xB3,
+        _ => 0,
+    };
+    if named != 0 {
+        return Some(named);
+    }
+    if let Some(n) = lower.strip_prefix("num").and_then(|d| d.parse::<u32>().ok()) {
+        return (n <= 9).then_some(0x60 + n);
+    }
+    if let Some(n) = lower.strip_prefix('f').and_then(|d| d.parse::<u32>().ok()) {
+        return (1..=24).contains(&n).then_some(0x6F + n);
+    }
+    let mut chars = name.chars();
+    let (Some(c), None) = (chars.next(), chars.next()) else { return None };
+    if c.is_ascii_alphanumeric() {
+        return Some(c.to_ascii_uppercase() as u32);
+    }
+    // Punctuation: the key on the current keyboard layout.
+    let mut buf = [0u16; 2];
+    let units = c.encode_utf16(&mut buf);
+    if units.len() != 1 {
+        return None;
+    }
+    let r = unsafe { VkKeyScanW(units[0]) };
+    let vk = (r as u16 & 0xFF) as u32;
+    (r != -1 && vk != 0xFF).then_some(vk)
+}
+
+// ---------------------------------------------------------------- doHotkey
+
+static DOING: AtomicBool = AtomicBool::new(false);
+static THROTTLE: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+static CYCLE: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
+
+fn run_hotkey(id: &str) {
+    let a = get_app();
+    let hotkeys = a.settings.get_key("hotkeys");
+    let Some(list) = hotkeys.as_array() else { return };
+    let Some(hk) = list.iter().take(MAX_HOTKEYS).enumerate().find(|(i, h)| hotkey_id(h, *i) == id).map(|(_, h)| h) else {
+        return;
+    };
+    do_hotkey(a, id, hk);
+}
+
+/// JavaScript `parseInt()` for a number or a string such as "5" or "-10".
+fn js_int(v: &Value) -> Option<i64> {
+    match v {
+        Value::Number(n) => n.as_f64().filter(|f| f.is_finite()).map(|f| f.trunc() as i64),
+        Value::String(s) => {
+            let t = s.trim();
+            let end = t
+                .char_indices()
+                .take_while(|(i, c)| c.is_ascii_digit() || (*i == 0 && (*c == '-' || *c == '+')))
+                .last()
+                .map(|(i, c)| i + c.len_utf8())?;
+            t[..end].parse::<i64>().ok()
+        }
+        _ => None,
+    }
+}
+
+/// The VCP code of an action target, or None for brightness and SDR.
+fn target_vcp(target: &str) -> Option<u32> {
+    match target {
+        "contrast" => Some(0x12),
+        "volume" => Some(0x62),
+        // The original writes 0xD2 here but reads 0xD6. 0xD6 is the power mode code.
+        "powerState" => Some(0xD6),
+        t => crate::backend::parse_int_js(t).filter(|c| *c <= 0xFF),
+    }
+}
+
+fn read_vcp(a: &App, monitor_id: &str, code: u32) -> f64 {
+    let v = a.thread.get_vcp(monitor_id, code);
+    v.get(0).and_then(Value::as_f64).or_else(|| v.as_f64()).unwrap_or(0.0)
+}
+
+/// `doHotkey()`
+fn do_hotkey(a: &App, id: &str, hk: &Value) {
+    let Some(actions) = hk.get("actions").and_then(Value::as_array).filter(|l| !l.is_empty()) else { return };
+    {
+        let mut t = THROTTLE.lock();
+        let t = t.get_or_insert_with(HashMap::new);
+        if DOING.load(Ordering::SeqCst) || t.get(id).is_some_and(|last| last.elapsed() < Duration::from_millis(100)) {
+            return;
+        }
+        t.insert(id.to_string(), Instant::now());
+    }
+    if DOING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    a.set_recently_interacted();
+    let settings = a.settings.get();
+    let mut show_overlay = false;
+    let mut checked_first_cycle = false;
+
+    for action in actions.iter().take(MAX_ACTIONS) {
+        let kind = action.get("type").and_then(Value::as_str).unwrap_or("");
+        if kind != "refresh" && !a.refreshed_within(Duration::from_secs(10)) {
+            a.refresh_monitors(false, false);
+        }
+        match kind {
+            "off" => {
+                show_overlay = false;
+                let mode = settings["sleepAction"].as_str().unwrap_or("ps").to_string();
+                a.sleep_displays(mode, 500);
+            }
+            "refresh" => {
+                show_overlay = false;
+                a.refresh_monitors(true, true);
+            }
+            "set" | "offset" | "cycle" => {
+                let target = action.get("target").and_then(Value::as_str).unwrap_or("brightness");
+                let all = truthy(action.get("allMonitors"))
+                    || (truthy(settings.get("linkedLevelsActive")) && !truthy(settings.get("hotkeysBreakLinkedLevels")));
+                let monitors: Vec<Value> = a.monitors.lock().values().cloned().collect();
+                let mut changes: Vec<(String, String, f64)> = Vec::new(); // id, key, value
+                for m in &monitors {
+                    let mid = m.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+                    let key = m.get("key").and_then(Value::as_str).unwrap_or("").to_string();
+                    if mid.is_empty() || m.get("type").and_then(Value::as_str) == Some("none") {
+                        continue;
+                    }
+                    if !all && !truthy(action.get("monitors").and_then(|ms| ms.get(&mid))) {
+                        continue;
+                    }
+                    let current = || match target {
+                        "brightness" => m.get("brightness").and_then(Value::as_f64).unwrap_or(0.0),
+                        "sdr" => m.get("sdrLevel").and_then(Value::as_f64).unwrap_or(0.0),
+                        t => target_vcp(t).map(|c| read_vcp(a, &mid, c)).unwrap_or(0.0),
+                    };
+                    let value = match kind {
+                        "offset" => current() + js_int(action.get("value").unwrap_or(&Value::Null)).unwrap_or(0) as f64,
+                        "cycle" => {
+                            let Some(values) = action.get("values").and_then(Value::as_array).filter(|v| !v.is_empty()) else {
+                                break;
+                            };
+                            let values = &values[..values.len().min(MAX_CYCLE_VALUES)];
+                            let mut cycles = CYCLE.lock();
+                            let idx = cycles.get_or_insert_with(HashMap::new).entry(id.to_string()).or_insert(0);
+                            if !checked_first_cycle {
+                                checked_first_cycle = true;
+                                *idx = if *idx >= values.len() - 1 { 0 } else { *idx + 1 };
+                            }
+                            js_int(&values[(*idx).min(values.len() - 1)]).unwrap_or(0) as f64
+                        }
+                        _ => js_int(action.get("value").unwrap_or(&Value::Null)).unwrap_or(0) as f64,
+                    };
+                    changes.push((mid, key, value));
+                }
+                for (mid, key, value) in changes {
+                    match target {
+                        "brightness" => {
+                            let level = min_max(value, 0.0, 100.0);
+                            let snapshot = {
+                                let mut mons = a.monitors.lock();
+                                if let Some(m) = mons.get_mut(&key) {
+                                    m["brightness"] = json!(level);
+                                }
+                                mons.clone()
+                            };
+                            a.emit("monitors-updated", snapshot);
+                            a.update_brightness_throttle(json!(mid), level, true, false, json!("brightness"));
+                            a.pause_monitor_updates();
+                            if truthy(settings.get("hotkeysBreakLinkedLevels")) && truthy(Some(&a.settings.get_key("linkedLevelsActive"))) {
+                                let mut m = Map::new();
+                                m.insert("linkedLevelsActive".into(), json!(false));
+                                a.write_settings(m, true, true);
+                            }
+                            show_overlay = true;
+                        }
+                        "sdr" => {
+                            a.update_brightness_throttle(json!(mid), min_max(value, 0.0, 100.0), false, true, json!("sdr"));
+                        }
+                        t => {
+                            let Some(code) = target_vcp(t) else { continue };
+                            a.update_brightness_throttle(json!(mid), min_max(value, 0.0, 65535.0), false, true, json!(code));
+                            a.emit("monitors-updated", a.monitors.lock().clone());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        // If the panel is not open, show the brightness bar (the overlay).
+        if show_overlay && !crate::panel::is_visible() {
+            crate::panel::overlay_start(a);
+        }
+    }
+    DOING.store(false, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accelerators_parse_like_electron() {
+        assert_eq!(parse_accelerator("F1"), Some((HOT_KEY_MODIFIERS(0), 0x70)));
+        assert_eq!(parse_accelerator("Control+Alt+Up"), Some((MOD_CONTROL | MOD_ALT, 0x26)));
+        assert_eq!(parse_accelerator("Super+num5"), Some((MOD_WIN, 0x65)));
+        assert_eq!(parse_accelerator("Shift+Plus"), Some((MOD_SHIFT, 0xBB)));
+        assert_eq!(parse_accelerator("Control+B"), Some((MOD_CONTROL, 0x42)));
+        assert_eq!(parse_accelerator("numadd"), Some((HOT_KEY_MODIFIERS(0), 0x6B)));
+        assert_eq!(parse_accelerator("Control+Shift"), None, "modifiers only");
+        assert_eq!(parse_accelerator("A+B"), None, "two keys");
+        assert_eq!(parse_accelerator("F25"), None);
+        assert_eq!(parse_accelerator(""), None);
+    }
+
+    #[test]
+    fn js_int_matches_parse_int() {
+        assert_eq!(js_int(&json!("5")), Some(5));
+        assert_eq!(js_int(&json!("-10")), Some(-10));
+        assert_eq!(js_int(&json!("12abc")), Some(12));
+        assert_eq!(js_int(&json!(7.9)), Some(7));
+        assert_eq!(js_int(&json!("abc")), None);
+        assert_eq!(js_int(&json!(null)), None);
+    }
+
+    #[test]
+    fn targets_map_to_vcp_codes() {
+        assert_eq!(target_vcp("contrast"), Some(0x12));
+        assert_eq!(target_vcp("powerState"), Some(0xD6));
+        assert_eq!(target_vcp("0x10"), Some(0x10));
+        assert_eq!(target_vcp("0x1FF"), None);
+        assert_eq!(target_vcp("bogus"), None);
+    }
+}

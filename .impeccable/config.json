@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "buried-raster",
+        "value": "*",
+        "files": [
+          "ui/settings.html"
+        ],
+        "createdAt": "2026-12-16T10:27:55.263Z",
+        "reason": "Mica background of the original Twinkle Tray: a 1x1 placeholder replaced by the blurred wallpaper at run time; the wash is the original design (exact recreation)."
+      }
+    ]
+  }
+}

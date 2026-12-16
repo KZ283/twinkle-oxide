@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod backend;
+pub mod hotkeys;
 pub mod localization;
 pub mod panel;
 pub mod settings;
@@ -28,6 +29,7 @@ pub fn run() {
             let handle = tauri_app.handle().clone();
             let a = app::App::init(handle);
             tray::create_tray(&a)?;
+            hotkeys::start();
             // Debug aid: `--show-panel` opens the flyout after start, as a tray click does.
             if cfg!(debug_assertions) && std::env::args().any(|x| x == "--show-panel") {
                 std::thread::spawn(|| {
