@@ -1075,6 +1075,14 @@ fn channel_allowed(label: &str, channel: &str) -> bool {
         "sendSettingsWindowPos", "reset-settings", "open-settings-file", "save-report",
         "flush-vcp-cache", "get-window-history", "app-info",
     ];
+    // The intro window may send only its own channels.
+    const INTRO_CHANNELS: &[&str] = &["intro-ready", "close-intro", "request-localization", "log"];
+    if label == crate::intro::INTRO_LABEL {
+        return INTRO_CHANNELS.contains(&channel);
+    }
+    if channel == "intro-ready" || channel == "close-intro" {
+        return false;
+    }
     if PANEL_ONLY.contains(&channel) {
         label == panel::PANEL_LABEL
     } else if SETTINGS_ONLY.contains(&channel) {
@@ -1128,6 +1136,8 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
             open_in_notepad(&crate::settings::settings_path());
         }
         "settings-ready" => crate::settings_window::on_ready(&a),
+        "intro-ready" => crate::intro::on_ready(&a),
+        "close-intro" => crate::intro::close(&a),
         "sendSettingsWindowPos" => crate::settings_window::send_bounds(&a),
         "windowMinimize" | "windowToggleMaximize" | "windowClose" | "windowStartDrag" => {
             crate::settings_window::window_command(&webview_window, &channel)
@@ -1320,6 +1330,11 @@ mod tests {
         assert!(!channel_allowed("settings", "sleep-displays"));
         assert!(channel_allowed("settings", "windowClose"));
         assert!(!channel_allowed("panel", "windowClose"));
+        assert!(channel_allowed("intro", "close-intro"));
+        assert!(!channel_allowed("intro", "send-settings"));
+        assert!(!channel_allowed("intro", "sleep-displays"));
+        assert!(!channel_allowed("panel", "close-intro"));
+        assert!(!channel_allowed("settings", "intro-ready"));
         assert!(!channel_allowed("panel", "reset-settings"));
         assert!(!channel_allowed("intro", "save-report"));
         assert!(channel_allowed("settings", "send-settings"));

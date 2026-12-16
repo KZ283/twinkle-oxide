@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <title>Twinkle Tray</title>
+    <link rel="stylesheet" href="css/vars.css">
+    <link rel="stylesheet" href="css/intro.css">
+  </head>
+  <body>
+    <div id="root">
+      <div class="page">
+        <img src="img/logo.png" alt="">
+        <div class="intro-title" data-t="INTRO_TITLE"></div>
+        <p data-t="INTRO_INSTRUCTIONS"></p>
+        <video id="video" width="400" height="300" preload="auto" loop muted>
+          <source src="img/intro-video.mp4" type="video/mp4">
+        </video>
+        <a class="button" id="close" data-t="GENERIC_CLOSE"></a>
+      </div>
+    </div>
+    <script src="js/ipc.js"></script>
+    <script src="js/intro.js"></script>
+  </body>
+</html>

@@ -4,9 +4,11 @@
 
 pub mod app;
 pub mod backend;
+pub mod cli;
 pub mod events;
 pub mod hotkeys;
 pub mod idle;
+pub mod intro;
 pub mod localization;
 pub mod panel;
 pub mod settings;
@@ -22,11 +24,13 @@ pub mod util;
 use tauri::{Manager, WindowEvent};
 
 pub fn run() {
+    cli::pre_start();
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_handle, _args, _cwd| {
-            // A second start shows the panel of the first instance.
+        .plugin(tauri_plugin_single_instance::init(|_handle, args, _cwd| {
+            // A second start sends its flags. Without flags it does nothing, as in the original.
             if let Some(a) = app::try_app() {
-                panel::toggle_tray(a, true);
+                let a = a.clone();
+                std::thread::spawn(move || cli::handle_command_line(&a, &args));
             }
         }))
         .invoke_handler(tauri::generate_handler![app::ipc_send])
@@ -34,6 +38,8 @@ pub fn run() {
             let handle = tauri_app.handle().clone();
             let a = app::App::init(handle);
             tray::create_tray(&a)?;
+            intro::open(&a);
+            cli::start_pipe_server();
             hotkeys::start();
             schedule::start();
             idle::start();

@@ -114,6 +114,8 @@ struct Worker {
     generic_display_single: String,
     ddc: Ddc,
     ddc_ready: bool,
+    /// `isFastFine`: the result of the DDC/CI method test, or None before the test.
+    fast_fine: Option<bool>,
     wmi: Option<Wmi>,
     wmi_failed: bool,
     win32_failed: bool,
@@ -132,6 +134,7 @@ impl Worker {
             generic_display_single: "Display".into(),
             ddc: Ddc::default(),
             ddc_ready: false,
+            fast_fine: None,
             wmi: None,
             wmi_failed: false,
             win32_failed: false,
@@ -253,13 +256,72 @@ impl Worker {
         }
     }
 
-    fn determine_ddcci_method(&self) -> String {
-        let saved = self.setting("preferredDDCCIMethod").and_then(Value::as_str).unwrap_or("");
-        if ["fast", "accurate", "no-validation", "legacy"].contains(&saved) {
-            saved.to_string()
-        } else {
-            "accurate".to_string()
+    /// `determineDDCCIMethod()`. With "auto", the first call runs the method test.
+    fn determine_ddcci_method(&mut self) -> String {
+        let saved = self.setting("preferredDDCCIMethod").and_then(Value::as_str).unwrap_or("").to_string();
+        if ["fast", "accurate", "no-validation", "legacy"].contains(&saved.as_str()) {
+            return saved;
         }
+        let fast_fine = match self.fast_fine {
+            Some(v) => v,
+            None => {
+                let v = self.test_ddcci_methods();
+                self.fast_fine = Some(v);
+                if let Some(a) = crate::app::try_app() {
+                    // The original keeps the result in memory only.
+                    a.settings.with(|s| s["lastDetectedDDCCIMethod"] = json!(if v { "fast" } else { "accurate" }));
+                }
+                v
+            }
+        };
+        if fast_fine { "fast" } else { "accurate" }.to_string()
+    }
+
+    /// `testDDCCIMethods()`: true when the "fast" method finds the same displays and features
+    /// as the "accurate" method.
+    fn test_ddcci_methods(&mut self) -> bool {
+        let run = |w: &mut Worker, method: &str| -> (usize, Vec<(String, Map<String, Value>)>, u128) {
+            let start = std::time::Instant::now();
+            w.ddc.refresh(method, false, false);
+            let ids: Vec<String> =
+                w.ddc.monitors().iter().filter(|m| m.ddcci_supported).map(|m| m.device_key.clone()).collect();
+            let count = w.ddc.monitors().len();
+            let features = ids.into_iter().map(|id| {
+                let f = w.check_monitor_features(&id, true, method);
+                (id, f)
+            }).collect();
+            (count, features, start.elapsed().as_millis())
+        };
+        let clear = |w: &mut Worker| {
+            w.vcp_cache.clear();
+            w.monitor_reports.clear();
+            w.monitor_reports_raw.clear();
+            w.ddc.clear_cache();
+        };
+        let (acc_count, acc, acc_ms) = run(self, "accurate");
+        wait(50);
+        clear(self);
+        let (fast_count, fast, fast_ms) = run(self, "fast");
+        let mut fine = acc_count == fast_count;
+        for (id, f) in &acc {
+            match fast.iter().find(|(fid, _)| fid == id) {
+                None => fine = false,
+                // The original logs a feature difference, but it does not fail the test.
+                Some((_, ff)) if ff != f => {
+                    if cfg!(debug_assertions) {
+                        eprintln!("[monitors] DDC/CI test: the features of one display differ");
+                    }
+                }
+                _ => {}
+            }
+        }
+        if cfg!(debug_assertions) {
+            eprintln!("[monitors] DDC/CI test: accurate {acc_ms} ms, fast {fast_ms} ms, fast is fine: {fine}");
+        }
+        wait(50);
+        clear(self);
+        self.ddc_ready = false;
+        fine
     }
 
     fn ensure_ddc(&mut self) {
