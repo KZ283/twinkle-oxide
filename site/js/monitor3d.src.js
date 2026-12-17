@@ -138,8 +138,17 @@ export function mount(host, initial = { b: 0.72, s: 0.8 }) {
     // wide stage: the monitor left of the flyout; narrow stage: the monitor centred, a little further away
     const wide = asp > 1.3;
     camera.fov = wide ? 24 : 34;
-    camera.position.set(wide ? 2.2 : 0.9, 1.8, wide ? 8.4 : 9.6);
-    target.set(wide ? 1.25 : 0.05, wide ? 1.0 : 0.15, 0);
+    if (wide) {
+      // Turn the view right only as far as the stage's width allows: the monitor's left edge
+      // (x -1.7) keeps a margin of 0.5 inside the left edge of the view, at every aspect ratio.
+      const halfW = Math.tan((12 * Math.PI) / 180) * asp * 8.6;
+      const tx = Math.min(1.25, Math.max(0.05, halfW - 1.7 - 0.5));
+      camera.position.set(tx + 0.95, 1.8, 8.4);
+      target.set(tx, 1.0, 0);
+    } else {
+      camera.position.set(0.9, 1.8, 9.6);
+      target.set(0.05, 0.15, 0);
+    }
     camera.lookAt(target);
     camera.updateProjectionMatrix();
   }
