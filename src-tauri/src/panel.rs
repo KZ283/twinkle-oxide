@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use parking_lot::Mutex;
@@ -163,9 +163,11 @@ struct OverlayState {
     active: bool,
     /// Bumped on each start. A pending hide checks it, so a new key press extends the overlay.
     gen: u64,
+    /// When the overlay hides. Each key press moves it; one timer thread waits for it.
+    hide_at: Option<Instant>,
 }
 
-static OVERLAY: Mutex<OverlayState> = Mutex::new(OverlayState { active: false, gen: 0 });
+static OVERLAY: Mutex<OverlayState> = Mutex::new(OverlayState { active: false, gen: 0, hide_at: None });
 
 /// How long the overlay stays after the last change (`hotkeyOverlayStart(3000)`).
 const OVERLAY_MS: u64 = 3000;
@@ -195,16 +197,27 @@ pub fn overlay_start(app: &App) {
         o.gen += 1;
         let first = !o.active;
         o.active = true;
+        o.hide_at = Some(Instant::now() + Duration::from_millis(OVERLAY_MS));
         (first, o.gen)
     };
-    if first {
-        overlay_show(app, gen);
+    if !first {
+        return; // The running timer sees the new hide time.
     }
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(OVERLAY_MS));
-        if OVERLAY.lock().gen == gen {
+    overlay_show(app, gen);
+    // One timer thread for each overlay, not one for each wheel tick or key press.
+    thread::spawn(|| loop {
+        let wait = {
+            let o = OVERLAY.lock();
+            match o.hide_at {
+                Some(t) if o.active => t.saturating_duration_since(Instant::now()),
+                _ => return,
+            }
+        };
+        if wait.is_zero() {
             overlay_hide(get_app());
+            return;
         }
+        thread::sleep(wait);
     });
 }
 
@@ -413,7 +426,7 @@ pub fn toggle_tray(app: &App, do_refresh: bool) {
         app.send_settings();
         app.send_accent();
     }
-    send_mica_wallpaper(app);
+    send_mica(app, true);
     app.emit("display-mode", "normal");
     show_panel(app, true);
     app.emit("request-height", ());
@@ -448,11 +461,25 @@ fn current_wallpaper() -> String {
     if m.wallpaper.is_empty() { EMPTY_GIF.to_string() } else { m.wallpaper.clone() }
 }
 
-/// `checkMicaWallpaper()`
+/// `checkMicaWallpaper()`: send the blurred wallpaper to all windows.
 pub fn send_mica_wallpaper(app: &App) {
+    send_mica(app, false);
+}
+
+/// Send the blurred wallpaper. A tray click sends it only to the panel: the other windows
+/// get it again only when it changes.
+fn send_mica(app: &App, only_panel: bool) {
     let size = screen_size();
+    let send = |size: serde_json::Value| {
+        let payload = json!({ "path": current_wallpaper(), "size": size });
+        if only_panel {
+            app.emit_to(PANEL_LABEL, "mica-wallpaper", payload);
+        } else {
+            app.emit("mica-wallpaper", payload);
+        }
+    };
     if MICA.lock().busy {
-        app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": size }));
+        send(size);
         return;
     }
     let path = wallpaper_path();
@@ -471,18 +498,22 @@ pub fn send_mica_wallpaper(app: &App) {
             }
         };
         if changed {
-            match fs::read(&path) {
+            // Read and encode the file (several MB) away from the tray event thread.
+            let a = crate::app::app().clone();
+            let size = size.clone();
+            let key = format!("{}-{fsize}", mtime.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis()));
+            std::thread::spawn(move || match fs::read(&path) {
                 Ok(bytes) => {
                     let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { "image/png" } else { "image/jpeg" };
                     let data = format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
                     // Only the panel makes the blurred image. Do not copy megabytes to other windows.
-                    app.emit_to(PANEL_LABEL, "mica-wallpaper-create", json!({ "path": data, "size": size }));
+                    a.emit_to(PANEL_LABEL, "mica-wallpaper-create", json!({ "path": data, "key": key, "size": size }));
                 }
                 Err(_) => MICA.lock().busy = false,
-            }
+            });
         }
     }
-    app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": size }));
+    send(size);
 }
 
 /// `ipcMain.on('mica-wallpaper-data')`: the panel sends the blurred image as a data URL.
@@ -498,5 +529,5 @@ pub fn on_mica_wallpaper_data(app: &App, data: &str) {
 }
 
 pub fn on_mica_wallpaper_same(app: &App) {
-    app.emit("mica-wallpaper", json!({ "path": current_wallpaper(), "size": screen_size() }));
+    app.emit_to(PANEL_LABEL, "mica-wallpaper", json!({ "path": current_wallpaper(), "size": screen_size() }));
 }

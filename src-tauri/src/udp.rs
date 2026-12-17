@@ -33,13 +33,12 @@ struct Server {
 }
 
 static SERVER: Mutex<Option<Server>> = Mutex::new(None);
-
-macro_rules! log {
-    ($($t:tt)*) => { if cfg!(debug_assertions) { eprintln!("[udp] {}", format!($($t)*)); } };
-}
+/// One `apply` at a time: two at once could both bind a socket and lose one of them.
+static APPLY: Mutex<()> = Mutex::new(());
 
 /// Start, stop or restart the server to match the settings.
 pub fn apply(a: &App) {
+    let _one = APPLY.lock();
     stop();
     let s = a.settings.get();
     if s["udpEnabled"] != Value::Bool(true) {
@@ -59,11 +58,11 @@ fn start(a: &App, port: u16, remote: bool) {
     // Bind to the default port, or to one of two others as the original does.
     let candidates = [Some(port), port.checked_add(13137), port.checked_add(1603)];
     let Some(socket) = candidates.into_iter().flatten().find_map(|p| UdpSocket::bind((ip, p)).ok()) else {
-        log!("could not bind a port");
+        crate::dlog!("udp", "could not bind a port");
         return;
     };
     let Ok(local) = socket.local_addr() else { return };
-    log!("listening at {local}");
+    crate::dlog!("udp", "listening at {local}");
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
     let thread = thread::Builder::new().name("udp".into()).spawn(move || serve(socket, flag)).ok();
@@ -87,7 +86,7 @@ pub fn stop() {
             let _ = t.join();
         }
     }
-    log!("stopped");
+    crate::dlog!("udp", "stopped");
 }
 
 fn serve(socket: UdpSocket, stop: Arc<AtomicBool>) {
@@ -134,10 +133,10 @@ fn handle(a: &App, message: &str, from: SocketAddr) -> Option<String> {
     let expected = a.settings.get_key("udpKey");
     let expected = expected.as_str().filter(|k| !k.is_empty())?;
     if !same_key(key.as_bytes(), expected.as_bytes()) {
-        log!("refused a message with a wrong key from {from}");
+        crate::dlog!("udp", "refused a message with a wrong key from {from}");
         return None;
     }
-    log!("command from {from}");
+    crate::dlog!("udp", "command from {from}");
     Some(crate::cli::handle_client_message(a, message))
 }
 

@@ -9,3 +9,6 @@ reference/
 
 # Local screenshots (they show machine-specific monitor IDs)
 .shots/
+
+# Local tool state and logs
+*.log

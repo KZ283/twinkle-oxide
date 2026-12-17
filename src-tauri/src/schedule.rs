@@ -285,7 +285,7 @@ fn transitionless_brightness(a: &App, level: f64, event_monitors: &Map<String, V
     TRANSITION.fetch_add(1, Ordering::SeqCst); // stop a running transition
     for (id, _) in monitor_ids(a) {
         let target = target_level(a, level, event_monitors, &id);
-        a.update_brightness(&json!(id), target, true, &json!("brightness"), true);
+        a.update_brightness(&json!(id), target, true, &json!("brightness"));
     }
     a.emit("monitors-updated", a.monitors.lock().clone());
 }
@@ -325,7 +325,7 @@ fn transition_brightness(a: &App, level: f64, event_monitors: Map<String, Value>
                 } else {
                     cur - step
                 };
-                a.update_brightness(&json!(id), next, true, &json!("brightness"), false);
+                a.update_brightness(&json!(id), next, true, &json!("brightness"));
             }
             a.emit("monitors-updated", a.monitors.lock().clone());
             if done == mons.len() {

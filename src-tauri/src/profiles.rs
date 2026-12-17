@@ -168,9 +168,7 @@ fn on_foreground(a: &App, path: &str, pid: u32) {
     let profiles = a.settings.get_key("profiles");
     let Some(profiles) = profiles.as_array().filter(|l| !l.is_empty()) else { return };
     let profile = if path.is_empty() { None } else { matching_profile(profiles, path) };
-    if cfg!(debug_assertions) {
-        eprintln!("[profiles] foreground {path:?} -> {:?}", profile.as_ref().and_then(|p| p.get("name")));
-    }
+    crate::dlog!("profiles", "foreground {path:?} -> {:?}", profile.as_ref().and_then(|p| p.get("name")));
 
     let exe = path.rsplit(['\\', '/']).next().unwrap_or(path).to_string();
     if !path.is_empty() && !IGNORE_APPS.contains(&exe.to_lowercase().as_str()) {
@@ -211,7 +209,7 @@ pub fn apply_profile_brightness(a: &App, profile: &Value) {
     let ids: Vec<String> = a.monitors.lock().values().filter_map(|m| m.get("id")?.as_str().map(str::to_string)).collect();
     for id in ids {
         let Some(level) = profile.get("monitors").and_then(|m| m.get(&id)).and_then(Value::as_f64) else { continue };
-        a.update_brightness(&json!(id), level.clamp(0.0, 100.0), true, &json!("brightness"), true);
+        a.update_brightness(&json!(id), level.clamp(0.0, 100.0), true, &json!("brightness"));
     }
     a.emit("monitors-updated", a.monitors.lock().clone());
 }

@@ -30,13 +30,23 @@ fn icon_bytes(light: bool, icon: &str) -> &'static [u8] {
 }
 
 /// `getTrayIconPath()`
-fn tray_icon(app: &App) -> Option<Image<'static>> {
+/// The icon that the theme and the `icon` setting select: (light theme, icon style).
+fn icon_choice(app: &App) -> (bool, String) {
     let light = truthy(app.last_theme.lock().get("SystemUsesLightTheme"));
     let icon = app.settings.get_key("icon");
-    Image::from_bytes(icon_bytes(light, icon.as_str().unwrap_or("icon"))).ok()
+    (light, icon.as_str().unwrap_or("icon").to_string())
 }
 
+fn tray_icon(app: &App) -> Option<Image<'static>> {
+    let (light, icon) = icon_choice(app);
+    Image::from_bytes(icon_bytes(light, &icon)).ok()
+}
+
+/// The icon choice that the tray shows now. A tray click does not decode the icon again.
+static SHOWN_ICON: Mutex<Option<(bool, String)>> = Mutex::new(None);
+
 pub fn create_tray(app: &App) -> tauri::Result<()> {
+    *SHOWN_ICON.lock() = None;
     let menu = build_menu(app)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Twinkle Tray")
@@ -153,8 +163,15 @@ pub fn set_menu(app: &App) {
 
 pub fn update_icon(app: &App) {
     let Some(tray) = app.handle.tray_by_id(TRAY_ID) else { return };
-    if let Some(icon) = tray_icon(app) {
-        let _ = tray.set_icon(Some(icon));
+    let choice = icon_choice(app);
+    let mut shown = SHOWN_ICON.lock();
+    if shown.as_ref() == Some(&choice) {
+        return;
+    }
+    if let Ok(icon) = Image::from_bytes(icon_bytes(choice.0, &choice.1)) {
+        if tray.set_icon(Some(icon)).is_ok() {
+            *shown = Some(choice);
+        }
     }
 }
 

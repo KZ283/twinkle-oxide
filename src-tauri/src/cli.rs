@@ -31,7 +31,7 @@ use windows::Win32::System::Pipes::{
 
 use crate::app::{app as get_app, App};
 use crate::backend::{parse_int_js, Cmd};
-use crate::util::min_max;
+use crate::util::{hwid_str, min_max};
 
 const PIPE_NAME: PCWSTR = w!(r"\\.\pipe\twinkle-tray-rs\cmds");
 /// Only SYSTEM and the owner (the user who started the app) may open the pipe.
@@ -127,8 +127,15 @@ pub fn parse<I: IntoIterator<Item = S>, S: AsRef<str>>(argv: I) -> Args {
 }
 
 /// The hardware ID as the monitor thread names a display.
-fn hwid_str(m: &Value) -> String {
-    m["hwid"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("#")).unwrap_or_default()
+/// A value as JavaScript prints it in a template string: strings without quotes, 40.0 as 40.
+fn js_display(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Number(n) if n.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() < 1e15) => {
+            format!("{}", n.as_f64().unwrap_or(0.0) as i64)
+        }
+        v => v.to_string(),
+    }
 }
 
 /// `findMonitor()`: the first display whose ID contains the text (case ignored).
@@ -240,13 +247,8 @@ fn second_start_output(args: &Args, list: impl FnOnce() -> Option<String>) -> St
         let mut out = String::new();
         for d in displays.as_object().map(|m| m.values().collect::<Vec<_>>()).unwrap_or_default() {
             let field = |k: &str| match &d[k] {
-                Value::String(s) => s.clone(),
-                // JavaScript prints 40.0 as 40.
-                Value::Number(n) if n.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() < 1e15) => {
-                    format!("{}", n.as_f64().unwrap_or(0.0) as i64)
-                }
                 Value::Null => "undefined".into(),
-                v => v.to_string(),
+                v => js_display(v),
             };
             out.push_str(&format!(
                 "\n\x1b[36mMonitorNum:\x1b[0m {}\n\x1b[36mMonitorID:\x1b[0m {}\n\x1b[36mName:\x1b[0m {}\n\x1b[36mBrightness:\x1b[0m {}\n\x1b[36mType:\x1b[0m {}\n",
@@ -291,6 +293,10 @@ pub fn pre_start() {
                 .ok()
                 .and_then(|t| serde_json::from_str(&t).ok())
                 .unwrap_or(Value::Null);
+            // Send the key only to a server that is on. Otherwise another program can hold the port.
+            if s["udpEnabled"] != Value::Bool(true) {
+                return None;
+            }
             let port = s["udpPortActive"].as_u64().and_then(|p| u16::try_from(p).ok())?;
             crate::udp::send_command(port, s["udpKey"].as_str()?, "list")
         } else {
@@ -306,8 +312,9 @@ pub fn pre_start() {
 }
 
 /// Open the pipe of a running instance. The flags stop the server from acting as this user.
+/// Pipe names are shared by all users, so check that this user's process serves the pipe.
 fn open_pipe() -> Option<HANDLE> {
-    unsafe {
+    let pipe = unsafe {
         CreateFileW(
             PIPE_NAME,
             (FILE_GENERIC_READ | FILE_GENERIC_WRITE).0,
@@ -317,7 +324,53 @@ fn open_pipe() -> Option<HANDLE> {
             FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | SECURITY_IDENTIFICATION.0),
             None,
         )
-        .ok()
+        .ok()?
+    };
+    if server_is_same_user(pipe) {
+        Some(pipe)
+    } else {
+        unsafe {
+            let _ = CloseHandle(pipe);
+        }
+        None
+    }
+}
+
+/// The SID bytes of the user that runs `process`.
+fn process_user_sid(process: HANDLE) -> Option<Vec<u8>> {
+    use windows::Win32::Security::{GetLengthSid, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows::Win32::System::Threading::OpenProcessToken;
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+        let mut len = 0u32;
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
+        // u64 items give the alignment that TOKEN_USER needs.
+        let mut buf = vec![0u64; (len as usize).div_ceil(8).max(1)];
+        let ok = (len as usize) >= std::mem::size_of::<TOKEN_USER>()
+            && GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr().cast()), len, &mut len).is_ok();
+        let _ = CloseHandle(token);
+        if !ok {
+            return None;
+        }
+        let sid = (*(buf.as_ptr() as *const TOKEN_USER)).User.Sid;
+        let n = GetLengthSid(sid) as usize;
+        Some(std::slice::from_raw_parts(sid.0 as *const u8, n).to_vec())
+    }
+}
+
+fn server_is_same_user(pipe: HANDLE) -> bool {
+    use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let mut pid = 0u32;
+        if GetNamedPipeServerProcessId(pipe, &mut pid).is_err() {
+            return false;
+        }
+        let Ok(server) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let theirs = process_user_sid(server);
+        let _ = CloseHandle(server);
+        theirs.is_some() && theirs == process_user_sid(GetCurrentProcess())
     }
 }
 
@@ -378,12 +431,10 @@ fn serve() {
                 // Another process holds the name: do not serve a pipe that is not ours.
                 break;
             }
-            // All instances are busy. Wait, and stop after 10 minutes of failures.
-            failures += 1;
-            if failures > 600 {
-                break;
-            }
-            thread::sleep(Duration::from_secs(1));
+            // All instances are busy. Wait and try again: never stop the server for good.
+            // The wait gets longer while the instances stay busy (at most 10 s).
+            failures = (failures + 1).min(10);
+            thread::sleep(Duration::from_secs(failures.into()));
             continue;
         }
         first = false;
@@ -487,12 +538,7 @@ pub(crate) fn handle_client_message(a: &App, message: &str) -> String {
         }
     })();
     match result {
-        Some(Value::String(t)) => t,
-        // JavaScript prints 40.0 as 40.
-        Some(Value::Number(n)) if n.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() < 1e15) => {
-            format!("{}", n.as_f64().unwrap_or(0.0) as i64)
-        }
-        Some(v) => v.to_string(),
+        Some(v) => js_display(&v),
         None => "undefined".into(),
     }
 }

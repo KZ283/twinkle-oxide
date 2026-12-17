@@ -43,9 +43,7 @@ pub fn on_tray_move(left: i32, top: i32, width: i32, height: i32) {
         return;
     }
     *BOUNDS.lock() = RECT { left, top, right: left + width, bottom: top + height };
-    if cfg!(debug_assertions) {
-        eprintln!("[scroll] tray move {left},{top} {width}x{height}");
-    }
+    crate::dlog!("scroll", "tray move {left},{top} {width}x{height}");
     resume();
 }
 
@@ -142,9 +140,7 @@ fn on_scroll(raw_delta: i32) {
     if amount == 0.0 {
         return;
     }
-    if cfg!(debug_assertions) {
-        eprintln!("[scroll] {amount:+}");
-    }
+    crate::dlog!("scroll", "{amount:+}");
     a.set_recently_interacted();
     a.update_all_brightness(amount, "offset");
     if !crate::panel::is_visible() {

@@ -62,7 +62,8 @@ Most of the memory of the Rust port belongs to the WebView2 processes of the pan
   into `serde_json::Value` with `preserve_order`, so that the key order of the settings file does
   not change. The app parses this file once at start, so 11 µs has no effect on use.
 - **`opt-level`.** Compared with `opt-level = "s"`, level 3 parsed about 30–45% faster and
-  made the exe 1.3 MB larger (4.3 MB to 5.6 MB). The port uses level 3.
+  made the exe 1.3 MB larger (4.3 MB to 5.6 MB, measured at the end of phase 1). The port uses
+  level 3. With all phase 2 features, the exe is 7.0 MB.
 
 ## Run the tests
 

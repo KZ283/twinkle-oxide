@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use wmi::{COMLibrary, WMIConnection};
 
-#[allow(non_snake_case, non_camel_case_types, dead_code)]
+#[allow(non_snake_case, non_camel_case_types)]
 #[derive(Deserialize, Debug)]
 struct WmiMonitorID {
     InstanceName: Option<String>,
