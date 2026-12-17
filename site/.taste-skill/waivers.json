@@ -1,0 +1,7 @@
+[
+  { "check": "shader-lint", "target": "gl_DrawID", "reason": "three.js 0.171.0 library code, vendored unchanged: its own #define of gl_DrawID for the multi-draw path, which the 3D hero does not use" },
+  { "check": "container-edges", "target": "section#settings", "reason": "the kit's powers-of-ten-pullback scene markup: its .sc__stage takes the place of the .wrap" },
+  { "check": "section-gaps", "target": "section.hero.hero--product / section#settings", "reason": "the kit pullback scene measured at its start state, where the device fills the screen above its copy" },
+  { "check": "scroll-reveal", "target": "panel--diagram > div.dg", "reason": "the kit diagram's pulse lights a spoke as it reaches it; the hub is drawn whole at rest and has no reveal" },
+  { "check": "cut-text", "target": "dg-cap__l", "reason": "the kit lanes diagram sets each caption under its tile on purpose at the phone tier; nothing is clipped" }
+]

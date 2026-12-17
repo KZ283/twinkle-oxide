@@ -1,0 +1,3 @@
+# checker output, screenshots and Chrome profiles of the design checks
+.taste-skill/*
+!.taste-skill/waivers.json
