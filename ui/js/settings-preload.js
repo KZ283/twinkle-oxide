@@ -67,6 +67,11 @@
     s.setProperty("--system-accent-light3", data.accentLight3.hex);
   });
 
+  ipc.on("latest-version", (e, version) => {
+    window.latestVersion = version;
+    fire("updateUpdated", version);
+  });
+
   ipc.on("settings-updated", (e, settings) => {
     window.settings = settings;
     detectSunValley();
@@ -163,6 +168,8 @@
   window.sendSettings = sendSettings;
   window.sendSettingsImmediate = sendSettingsImmediate;
   window.openURL = (url) => ipc.send("open-url", url);
+  window.checkForUpdates = () => ipc.send("check-for-updates");
+  window.openUpdatePage = () => ipc.send("open-update-page");
   window.getSunCalcTimes = getSunCalcTimes;
   window.allMonitors = {};
   window.settings = {};

@@ -427,6 +427,8 @@ pub fn toggle_tray(app: &App, do_refresh: bool) {
         app.send_accent();
     }
     send_mica(app, true);
+    // The original checks on each refresh; the day limit makes this cheap.
+    crate::updates::check(app, false);
     app.emit("display-mode", "normal");
     show_panel(app, true);
     app.emit("request-height", ());

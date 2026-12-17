@@ -20,6 +20,7 @@ pub mod startup;
 pub mod theme;
 pub mod tray;
 pub mod udp;
+pub mod updates;
 pub mod util;
 
 use tauri::{Manager, WindowEvent};
@@ -50,6 +51,8 @@ pub fn run() {
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_secs(5));
                 events::start();
+                // The first update check (at most one each day, only when the setting is on).
+                updates::check(app::app(), false);
             });
             // Debug aid: `--show-panel` opens the flyout after start, as a tray click does.
             if cfg!(debug_assertions) && std::env::args().any(|x| x == "--show-panel") {

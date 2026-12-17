@@ -8,7 +8,8 @@
 // - No analytics option: the port has no analytics.
 // - No "Get coordinates" button: the original asked a web service. The port makes no
 //   network requests. Type the coordinates in.
-// - The Updates page shows the version only. The port has no update download.
+// - Updates: a check only. The port never downloads or runs a file: "Open the download page"
+//   opens the GitHub release page in the browser. Release notes show as plain text.
 // - All text from settings and monitors goes into text nodes, never into HTML.
 (function () {
   "use strict";
@@ -1037,9 +1038,35 @@
   function PageUpdates() {
     const version = window.version || "not available";
     const parts = T.t("SETTINGS_UPDATES_VERSION").split("{{1}}");
-    return [h("div", { className: "pageSection" },
-      h("div", { className: "sectionTitle" }, T.t("SETTINGS_UPDATES_TITLE")),
-      h("p", null, parts[0], h("b", null, version), parts.slice(1).join("")))];
+    const u = S.update;
+    const r = S.raw;
+    let status = null;
+    if (S.checking) {
+      status = h("p", null, "Checking for updates…");
+    } else if (u && !u.current && u.version) {
+      status = h("div", null,
+        h("p", null, h("b", null, T.t("SETTINGS_UPDATES_AVAILABLE") + ` (${u.version})`)),
+        u.changelog ? h("div", { className: "changelog plain" }, h("h3", null, u.version), u.changelog) : null,
+        h("br"),
+        h("a", { className: "button", onClick: () => window.openUpdatePage() }, "Open the download page"));
+    } else if (u && u.current) {
+      status = h("p", null, "You have the newest version.");
+    } else if (u && u.error) {
+      status = h("p", null, "Could not check for updates. Check the internet connection, then try again.");
+    }
+    return [
+      h("div", { className: "pageSection" },
+        h("div", { className: "sectionTitle" }, T.t("SETTINGS_UPDATES_TITLE")),
+        h("p", null, parts[0], h("b", null, version), parts.slice(1).join("")),
+        status),
+      h("div", { className: "pageSection" },
+        SettingsOption({ title: T.t("SETTINGS_UPDATES_AUTOMATIC_TITLE"), description: T.t("SETTINGS_UPDATES_AUTOMATIC_DESC"), input: renderToggle("checkForUpdates") }),
+        SettingsOption({ title: T.t("SETTINGS_UPDATES_CHANNEL"), input: select(r.branch || "master",
+          [["master", T.t("SETTINGS_UPDATES_BRANCH_STABLE")], ["beta", T.t("SETTINGS_UPDATES_BRANCH_BETA")]],
+          (e) => window.sendSettings({ branch: e.target.value })) }),
+        SettingsOption({ title: "Check for updates now", description: "Asks GitHub for the newest release. Nothing is downloaded.",
+          input: h("a", { className: "button", onClick: () => { S.checking = true; render(); window.checkForUpdates(); } }, "Check now") })),
+    ];
   }
 
   /** MonitorInfo with debug: true. The slider values live in S.debugValues. */
@@ -1167,6 +1194,7 @@
     render();
   });
   window.addEventListener("windowHistory", (e) => { S.windowHistory = e.detail || []; });
+  window.addEventListener("updateUpdated", (e) => { S.update = e.detail || false; S.checking = false; render(); });
   window.addEventListener("appInfo", render);
 
   window.addEventListener("DOMContentLoaded", async () => {
@@ -1174,6 +1202,7 @@
     await ipc.ready();
     ipc.send("get-window-history");
     ipc.send("request-localization");
+    ipc.send("request-update");
     render();
     // Show the window once the first frame is ready.
     requestAnimationFrame(() => ipc.send("settings-ready"));
