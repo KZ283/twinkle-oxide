@@ -162,7 +162,8 @@ pub fn default_settings() -> Value {
 }
 
 pub struct Settings {
-    value: Mutex<Value>,
+    /// Readers share one copy. A write copies it only while a reader still holds the old one.
+    value: Mutex<Arc<Value>>,
     write_pending: Arc<AtomicBool>,
 }
 
@@ -225,10 +226,11 @@ impl Settings {
             }
         }
 
-        Settings { value: Mutex::new(settings), write_pending: Arc::new(AtomicBool::new(false)) }
+        Settings { value: Mutex::new(Arc::new(settings)), write_pending: Arc::new(AtomicBool::new(false)) }
     }
 
-    pub fn get(&self) -> Value {
+    /// A snapshot of the settings. This only counts a reference; it does not copy the JSON.
+    pub fn get(&self) -> Arc<Value> {
         self.value.lock().clone()
     }
 
@@ -237,14 +239,15 @@ impl Settings {
     }
 
     pub fn with<R>(&self, f: impl FnOnce(&mut Value) -> R) -> R {
-        f(&mut self.value.lock())
+        f(Arc::make_mut(&mut self.value.lock()))
     }
 
     /// `writeSettings()`: merge new values and save after 333 ms.
     pub fn write(self: &Arc<Self>, new_settings: Map<String, Value>) {
         {
-            let mut v = self.value.lock();
-            merge(&mut v, new_settings);
+            let mut guard = self.value.lock();
+            let v = Arc::make_mut(&mut guard);
+            merge(v, new_settings);
             v["settingsVer"] = json!(format!("v{}", APP_VERSION));
             v["settingsBuild"] = json!(APP_BUILD);
         }
@@ -259,7 +262,7 @@ impl Settings {
     }
 
     pub fn save_now(&self) {
-        let text = serde_json::to_string_pretty(&*self.value.lock()).unwrap_or_else(|_| "{}".into());
+        let text = serde_json::to_string_pretty(&**self.value.lock()).unwrap_or_else(|_| "{}".into());
         // The original app writes with tabs.
         let text = text.lines().map(|l| {
             let n = l.len() - l.trim_start_matches(' ').len();
@@ -270,7 +273,7 @@ impl Settings {
 
     /// `reset-settings`
     pub fn reset(self: &Arc<Self>) {
-        *self.value.lock() = default_settings();
+        *self.value.lock() = Arc::new(default_settings());
         let mut m = Map::new();
         m.insert("userClosedIntro".into(), json!(true));
         self.write(m);

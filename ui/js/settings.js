@@ -1118,7 +1118,7 @@
         SettingsOption({ title: "Dev Mode", input: renderToggle("isDev") }),
         SettingsOption({ title: "UDP Server", expandable: true, children: [
           SettingsChild({ title: "Enable UDP server", input: renderToggle("udpEnabled") }),
-          SettingsChild({ title: "Enable UDP commands outside of localhost", input: renderToggle("udpRemote") }),
+          SettingsChild({ title: "Enable UDP commands outside of localhost", description: "Other devices send the UDP key without encryption. Use this only on a network that you trust.", input: renderToggle("udpRemote") }),
           SettingsChild({ title: "Default port for UDP commands", input: num("udpPortStart", 1, 65535) }),
           SettingsChild({ title: `Active port: ${r.udpPortActive}` }),
           SettingsChild({ title: `UDP key: ${r.udpKey}` }),

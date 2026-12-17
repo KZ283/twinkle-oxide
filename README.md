@@ -49,7 +49,7 @@ cargo build --release
 The UI files in `ui/` are embedded at compile time. After a UI change, touch `src-tauri/src/lib.rs`
 before you build.
 
-Debug aids: `--show-panel` opens the flyout 3 s after start. `--keep-panel` keeps it open when it
+Debug aids (debug builds only): `--show-panel` opens the flyout 3 s after start. `--keep-panel` keeps it open when it
 loses focus.
 
 ## Security
@@ -63,10 +63,16 @@ loses focus.
   from a web view must use known keys with the type of their default, numbers must be in range,
   some keys take only a fixed set of values, and one message is at most 256 KB. Some keys are
   protected: the panel cannot switch on the UDP server, and no web view can change the UDP key.
+  The language must be one of the language files. Values that come from the settings file are
+  clamped where a large value could overflow (for example `updateInterval`).
+- Only the settings window gets the UDP key and the install ID. The panel and the intro window
+  get the settings without them.
 - The UDP server is off by default. It listens on 127.0.0.1 unless "commands outside of
   localhost" is on. Every message must carry the UDP key (a random UUID). The key check takes
   the same time for every wrong key, and a wrong key gets no answer, so the server cannot
-  amplify traffic. It handles at most 20 messages each second, of at most 4 KB.
+  amplify traffic. It handles at most 20 messages each second, of at most 4 KB. A reset of the
+  settings stops the server too. Caution: on the network the key goes without encryption, as in
+  the original, so the settings window warns about the remote option.
 - The Studio Display code sends only the brightness report of the original module, to devices
   with the Apple vendor and product ID.
 - Each window may send only its own channels: the settings window cannot set the panel height or
@@ -75,7 +81,11 @@ loses focus.
 - The power command goes only to a display that the app knows.
 - Command-line values are parsed into a typed struct with ranges. The command pipe
   (`\\.\pipe\twinkle-tray-rs\cmds`) refuses remote clients, only the owner and SYSTEM can open
-  it, and its client does not let the server act as the user.
+  it, and its client does not let the server act as the user. Pipe names are shared by all users
+  of the PC, so the client checks that the pipe server runs as the same user before it sends a
+  request. `--UDP` sends the UDP key only when the UDP server is on.
+- The Notepad command uses the full path of `notepad.exe`, so no file in the current folder can
+  take its place.
 - The intro window may send only its four channels.
 - No shell commands are built from strings. URLs that the app opens are constants.
 - Settings files are written atomically. A damaged settings file is kept as `settings.json.bak`.

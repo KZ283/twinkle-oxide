@@ -32,10 +32,6 @@ const DEFAULT_IDLE_SECS: u64 = 180;
 
 static WAKE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 
-macro_rules! log {
-    ($($t:tt)*) => { if cfg!(debug_assertions) { eprintln!("[idle] {}", format!($($t)*)); } };
-}
-
 /// The idle settings changed: check again now.
 pub fn settings_changed() {
     let (lock, cv) = &WAKE;
@@ -102,11 +98,12 @@ fn run() {
 
 /// `startIdleCheckShort()` and the `idleCheckShort()` loop: runs while the user is idle.
 fn idle_period(a: &App) {
-    log!("user idle for {} s", idle_secs());
+    crate::dlog!("idle", "user idle for {} s", idle_secs());
     a.update_known_displays(true);
     USER_IDLE.store(true, Ordering::SeqCst);
     let mut idle_block: Option<crate::app::DisplayBlock> = None;
     let mut last_idle = idle_secs();
+    let mut media = MediaCheck::default();
     loop {
         thread::sleep(Duration::from_secs(1));
         let idle = idle_secs();
@@ -117,18 +114,18 @@ fn idle_period(a: &App) {
             && !truthy(s.get("disableAutoApply"))
             && idle >= limit
             && !(truthy(s.get("detectIdleCheckFullscreen")) && focused_window_fullscreen())
-            && !(truthy(s.get("detectIdleMedia")) && media_playing())
+            && !(truthy(s.get("detectIdleMedia")) && media.playing())
         {
             DIMMED.store(true, Ordering::SeqCst);
             if let Some(b) = idle_block.take() {
                 b.release();
             }
             idle_block = Some(a.block_bad_displays());
-            log!("dimming displays");
+            crate::dlog!("idle", "dimming displays");
             dim_displays(a);
         }
         if idle < last_idle || idle < limit {
-            log!("user back after {last_idle} s");
+            crate::dlog!("idle", "user back after {last_idle} s");
             on_user_back(a, idle_block.take());
             return;
         }
@@ -145,7 +142,7 @@ fn dim_displays(a: &App) {
         .filter_map(|m| m.get("id").and_then(Value::as_str).map(str::to_string))
         .collect();
     for id in ids {
-        a.update_brightness(&json!(id), 0.0, true, &json!("brightness"), true);
+        a.update_brightness(&json!(id), 0.0, true, &json!("brightness"));
     }
     a.emit("monitors-updated", a.monitors.lock().clone());
 }
@@ -155,7 +152,7 @@ fn on_user_back(a: &App, idle_block: Option<crate::app::DisplayBlock>) {
     let dimming = truthy(Some(&a.settings.get_key("detectIdleTimeEnabled")));
     let restore = |instant: bool| {
         if dimming {
-            log!("restore {:?}", a.get_known_levels());
+            crate::dlog!("idle", "restore {:?}", a.get_known_levels());
             a.set_known_brightness();
             if !instant {
                 crate::schedule::apply_event_now(a, true, false);
@@ -203,15 +200,34 @@ fn focused_window_fullscreen() -> bool {
 }
 
 /// `isMediaPlaying()`: a media session (a video or music player) is playing.
-fn media_playing() -> bool {
-    use windows::Media::Control::{
-        GlobalSystemMediaTransportControlsSessionManager as Manager,
-        GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
-    };
-    let status = || -> windows::core::Result<bool> {
-        let manager = Manager::RequestAsync()?.join()?;
-        let session = manager.GetCurrentSession()?;
-        Ok(session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing)
-    };
-    status().unwrap_or(false)
+/// The idle loop asks each second. Keep the session manager, and ask Windows at most every 5 s.
+#[derive(Default)]
+struct MediaCheck {
+    manager: Option<windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager>,
+    checked: Option<(std::time::Instant, bool)>,
+}
+
+impl MediaCheck {
+    fn playing(&mut self) -> bool {
+        use windows::Media::Control::{
+            GlobalSystemMediaTransportControlsSessionManager as Manager,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+        };
+        if let Some((at, playing)) = self.checked {
+            if at.elapsed() < Duration::from_secs(5) {
+                return playing;
+            }
+        }
+        if self.manager.is_none() {
+            self.manager = Manager::RequestAsync().and_then(|op| op.join()).ok();
+        }
+        let playing = self.manager.as_ref().is_some_and(|m| {
+            let status = || -> windows::core::Result<bool> {
+                Ok(m.GetCurrentSession()?.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing)
+            };
+            status().unwrap_or(false)
+        });
+        self.checked = Some((std::time::Instant::now(), playing));
+        playing
+    }
 }

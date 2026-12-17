@@ -14,6 +14,13 @@ pub fn update_startup_option(open_at_login: bool) {
     if cfg!(debug_assertions) {
         return;
     }
+    // Each settings change calls this. Write the registry only when the value changes.
+    static LAST: parking_lot::Mutex<Option<bool>> = parking_lot::Mutex::new(None);
+    let mut last = LAST.lock();
+    if *last == Some(open_at_login) {
+        return;
+    }
+    *last = Some(open_at_login);
     let key = wide(RUN_KEY);
     let name = wide(VALUE_NAME);
     unsafe {

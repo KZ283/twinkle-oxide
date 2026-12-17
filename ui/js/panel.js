@@ -213,9 +213,10 @@
 
   // While the panel is hidden, syncBrightness() sends nothing: window.updateBrightness()
   // drops calls when the panel is not shown. So the timer runs only while the panel is shown,
-  // and a hidden panel does not wake the CPU.
+  // and a hidden panel does not wake the CPU. A tray hover wakes the panel without showing it,
+  // so check both flags.
   let updateTimer = null;
-  const timerNeeded = () => !state.sleeping;
+  const timerNeeded = () => window.showPanel === true && !state.sleeping;
   function tick() {
     syncBrightness();
     if (!timerNeeded()) {
@@ -504,7 +505,7 @@
       s.monitorFeatures,
       s.monitorFeaturesSettings,
       s.scrollFlyoutAmount,
-      T.data,
+      T.version, // Not T.data: do not stringify the whole dictionary on each render.
       localValues["__inputs"],
     ]);
   }
@@ -622,6 +623,7 @@
 
   window.addEventListener("localizationUpdated", (e) => {
     T.data = e.detail.desired || {};
+    T.version = (T.version || 0) + 1;
     T.fallback = e.detail.default || {};
     render();
   });

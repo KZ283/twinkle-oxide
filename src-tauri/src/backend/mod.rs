@@ -312,16 +312,12 @@ impl Worker {
                 None => fine = false,
                 // The original logs a feature difference, but it does not fail the test.
                 Some((_, ff)) if ff != f => {
-                    if cfg!(debug_assertions) {
-                        eprintln!("[monitors] DDC/CI test: the features of one display differ");
-                    }
+                    crate::dlog!("monitors", "DDC/CI test: the features of one display differ");
                 }
                 _ => {}
             }
         }
-        if cfg!(debug_assertions) {
-            eprintln!("[monitors] DDC/CI test: accurate {acc_ms} ms, fast {fast_ms} ms, fast is fine: {fine}");
-        }
+        crate::dlog!("monitors", "DDC/CI test: accurate {acc_ms} ms, fast {fast_ms} ms, fast is fine: {fine}");
         wait(50);
         clear(self);
         self.ddc_ready = false;
@@ -797,7 +793,7 @@ impl Worker {
     /// `getBrightnessDDC()`
     fn get_brightness_ddc(&mut self, monitor_obj: Value) -> Value {
         let mut monitor = monitor_obj.clone();
-        let path = monitor["hwid"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("#")).unwrap_or_default();
+        let path = crate::util::hwid_str(&monitor);
         let bt = monitor.get("brightnessType").and_then(Value::as_u64).unwrap_or(0) as u32;
         if bt == 0 {
             return monitor;

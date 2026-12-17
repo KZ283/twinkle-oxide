@@ -1,9 +1,12 @@
 // Electron ipcRenderer shim on top of Tauri.
 // ipc.send(channel, data) calls the Rust command `ipc_send`.
-// ipc.on(channel, cb) listens to events that Rust sends to all windows.
+// ipc.on(channel, cb) listens to events that Rust sends to all windows or to this window only.
 (function () {
   const tauri = window.__TAURI__;
   const pending = [];
+  // Listen as this window. A global listener also gets the events that Rust sends to one
+  // other window (for example the settings with the UDP key, or the raw wallpaper image).
+  const self = tauri.webviewWindow.getCurrentWebviewWindow();
   window.ttIpc = {
     send(channel, data) {
       return tauri.core
@@ -11,7 +14,7 @@
         .catch((e) => console.error("ipc_send", channel, e));
     },
     on(channel, cb) {
-      const p = tauri.event.listen(channel, (e) => cb(e, e.payload));
+      const p = self.listen(channel, (e) => cb(e, e.payload));
       pending.push(p);
       return p;
     },

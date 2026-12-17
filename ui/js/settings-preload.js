@@ -47,7 +47,6 @@
   ipc.on("monitors-updated", (e, monitors) => {
     if (JSON.stringify(window.allMonitors) == JSON.stringify(monitors)) return;
     window.allMonitors = monitors;
-    window.lastUpdate = Date.now();
     fire("monitorsUpdated", monitors);
   });
 
@@ -66,7 +65,6 @@
     s.setProperty("--system-accent-light1", data.accentLight1.hex);
     s.setProperty("--system-accent-light2", data.accentLight2.hex);
     s.setProperty("--system-accent-light3", data.accentLight3.hex);
-    window.accent = data.accent.hex;
   });
 
   ipc.on("settings-updated", (e, settings) => {
@@ -77,7 +75,6 @@
   });
 
   ipc.on("window-history", (e, history) => {
-    window.windowHistory = history;
     fire("windowHistory", history);
   });
 
@@ -166,12 +163,9 @@
   window.sendSettings = sendSettings;
   window.sendSettingsImmediate = sendSettingsImmediate;
   window.openURL = (url) => ipc.send("open-url", url);
-  window.reloadReactMonitors = () => fire("monitorsUpdated", window.allMonitors);
   window.getSunCalcTimes = getSunCalcTimes;
   window.allMonitors = {};
-  window.lastUpdate = Date.now();
   window.settings = {};
-  window.accent = "cyan";
   window.version = "";
   window.settingsPath = "";
 

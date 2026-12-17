@@ -56,8 +56,13 @@ pub struct DisplayBlock(());
 impl DisplayBlock {
     /// `block.release()`: end the block 800 ms later, as the original does.
     pub fn release(self) {
-        thread::spawn(|| {
-            thread::sleep(Duration::from_millis(800));
+        self.release_after(Duration::ZERO);
+    }
+
+    /// `release()` after `delay`, in one thread.
+    pub fn release_after(self, delay: Duration) {
+        thread::spawn(move || {
+            thread::sleep(delay + Duration::from_millis(800));
             app().display_blocks.fetch_sub(1, Ordering::SeqCst);
         });
     }
@@ -157,7 +162,7 @@ impl App {
         if !self.thread_ready.load(Ordering::SeqCst) {
             return;
         }
-        self.thread.send(Cmd::Settings(self.settings.get()));
+        self.thread.send(Cmd::Settings((*self.settings.get()).clone()));
         self.thread.send(Cmd::DdcBrightnessVcps(self.get_ddc_brightness_vcps()));
     }
 
@@ -175,7 +180,8 @@ impl App {
                 Value::String(s) => crate::backend::parse_int_js(s).map(|x| x as u64),
                 _ => None,
             };
-            *v = n.map(|x| json!(x)).unwrap_or(Value::Null);
+            // A VCP code is one byte. Refuse larger codes; do not cut them to 8 bits.
+            *v = n.filter(|x| *x <= 0xFF).map(|x| json!(x)).unwrap_or(Value::Null);
         }
         ids
     }
@@ -184,7 +190,16 @@ impl App {
 
     /// `getSettings()`
     pub fn send_settings(&self) {
-        self.emit("settings-updated", self.settings.get());
+        let full = self.settings.get();
+        self.emit_to(crate::settings_window::SETTINGS_LABEL, "settings-updated", &*full);
+        let mut s = (*full).clone();
+        // Only the settings window shows the UDP key. The other windows do not get the secrets.
+        if let Some(m) = s.as_object_mut() {
+            m.remove("udpKey");
+            m.remove("uuid");
+        }
+        self.emit_to(crate::panel::PANEL_LABEL, "settings-updated", &s);
+        self.emit_to(crate::intro::INTRO_LABEL, "settings-updated", &s);
     }
 
     /// `writeSettings()`
@@ -417,7 +432,7 @@ impl App {
                 }
             }
 
-            let changed = serde_json::to_string(&new).ok() != serde_json::to_string(&old).ok();
+            let changed = new != old;
             *self.monitors.lock() = new.clone();
             if changed {
                 tray::set_tray_percent(self);
@@ -465,8 +480,8 @@ impl App {
 
     /// `pauseMonitorUpdates()`
     pub fn pause_monitor_updates(&self) {
-        let interval = self.settings.get_key("updateInterval").as_f64().unwrap_or(500.0);
-        *self.paused_updates_until.lock() = Some(Instant::now() + Duration::from_millis((interval * 2.0) as u64));
+        let interval = self.update_interval();
+        *self.paused_updates_until.lock() = Some(Instant::now() + Duration::from_millis(interval * 2));
     }
 
     fn updates_paused(&self) -> bool {
@@ -510,7 +525,8 @@ impl App {
     // ------------------------------------------------------------ brightness
 
     fn update_interval(&self) -> u64 {
-        self.settings.get_key("updateInterval").as_f64().unwrap_or(500.0).max(10.0) as u64
+        // Clamp: the settings file is not checked like IPC input, and a huge value would overflow.
+        self.settings.get_key("updateInterval").as_f64().unwrap_or(500.0).clamp(100.0, 2000.0) as u64
     }
 
     /// `updateBrightnessThrottle()`
@@ -530,13 +546,17 @@ impl App {
         let interval = self.update_interval();
         let now = Instant::now();
         let mut times = self.last_brightness_times.lock();
-        let due = times.get(&id_key).map(|t| now >= *t + Duration::from_millis(interval)).unwrap_or(true);
+        // The IDs come from the web views: keep the map small, whatever they send.
+        if times.len() > 64 {
+            times.retain(|_, t| now.duration_since(*t) < Duration::from_millis(interval));
+        }
+        let due =times.get(&id_key).map(|t| now >= *t + Duration::from_millis(interval)).unwrap_or(true);
         if due {
             times.insert(id_key, now);
             drop(times);
             // This item goes now, so take it out of the queue.
             self.brightness_queue.lock().retain(|i| !(i.id == id && i.vcp == vcp));
-            self.update_brightness(&id, level, use_cap, &vcp, true);
+            self.update_brightness(&id, level, use_cap, &vcp);
             if send_update {
                 self.emit("monitors-updated", self.monitors.lock().clone());
             }
@@ -548,7 +568,7 @@ impl App {
                 thread::sleep(Duration::from_millis(interval));
                 let items: Vec<QueuedBrightness> = a.brightness_queue.lock().drain(..).collect();
                 for b in items {
-                    a.update_brightness(&b.id, b.level, b.use_cap, &b.vcp, true);
+                    a.update_brightness(&b.id, b.level, b.use_cap, &b.vcp);
                 }
                 a.brightness_timeout.store(false, Ordering::SeqCst);
                 if send_update {
@@ -559,7 +579,7 @@ impl App {
     }
 
     /// `updateBrightness()`
-    pub fn update_brightness(&self, index: &Value, new_level: f64, use_cap: bool, vcp_value: &Value, _clear_transition: bool) {
+    pub fn update_brightness(&self, index: &Value, new_level: f64, use_cap: bool, vcp_value: &Value) {
         let mut level = new_level;
         let mut use_cap = use_cap;
         let mut vcp: String = match vcp_value {
@@ -826,7 +846,7 @@ impl App {
                 if truthy(settings["sdrAsMainSliderDisplays"].get(key)) && m.get("hdr").and_then(Value::as_str) == Some("active") {
                     b = m.get("sdrLevel").and_then(Value::as_f64).unwrap_or(b);
                 }
-                self.update_brightness(&m["id"], b, true, &json!("brightness"), true);
+                self.update_brightness(&m["id"], b, true, &json!("brightness"));
             }
         }
         self.emit("monitors-updated", self.monitors.lock().clone());
@@ -840,9 +860,7 @@ impl App {
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(delay_ms));
             if mode == "ddcci" || mode == "ps_ddcci" {
-                let ids: Vec<String> = a.monitors.lock().values().map(|m| {
-                    m["hwid"].as_array().map(|h| h.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("#")).unwrap_or_default()
-                }).collect();
+                let ids: Vec<String> = a.monitors.lock().values().map(crate::util::hwid_str).collect();
                 for id in ids {
                     a.turn_off_display_ddc(&id, false);
                 }
@@ -897,7 +915,13 @@ pub fn open_in_notepad(path: &std::path::Path) {
     if p.contains('"') {
         return;
     }
-    let exe = crate::util::wide("notepad.exe");
+    // The full path: a bare name lets ShellExecute search the current folder first.
+    let mut dir = [0u16; 260];
+    let len = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut dir)) } as usize;
+    if len == 0 || len >= dir.len() {
+        return;
+    }
+    let exe = crate::util::wide(&format!("{}\\notepad.exe", String::from_utf16_lossy(&dir[..len])));
     let params = crate::util::wide(&format!("\"{p}\""));
     let op = crate::util::wide("open");
     unsafe {
@@ -909,7 +933,7 @@ impl App {
     /// `save-report`: write the monitor list and the settings to a text file next to the
     /// settings file. The secret keys are left out. Returns the file path.
     pub fn save_report(&self) -> Option<std::path::PathBuf> {
-        let mut settings = self.settings.get();
+        let mut settings = (*self.settings.get()).clone();
         if let Some(o) = settings.as_object_mut() {
             for k in ["uuid", "udpKey"] {
                 o.remove(k);
@@ -1005,6 +1029,7 @@ const SETTING_RANGES: &[(&str, f64, f64)] = &[
     ("adjustmentTimeLongitude", -180.0, 180.0),
     ("ddcPowerOffValue", 4.0, 6.0),
     ("udpPortStart", 1.0, 65535.0),
+    ("overrideTaskbarGap", 0.0, 500.0),
 ];
 /// String settings that take one of a fixed set of values.
 const SETTING_CHOICES: &[(&str, &[&str])] = &[
@@ -1026,7 +1051,9 @@ const MAX_SETTING_STRING: usize = 256;
 /// Unknown keys, protected keys and values of the wrong type from a web view are dropped.
 /// Number fields from `<input type="number">` arrive as strings: they become numbers here.
 fn filter_settings(new: Map<String, Value>, from_settings_window: bool) -> Map<String, Value> {
-    let defaults = crate::settings::default_settings();
+    // Only the keys and the types count here, so make the defaults once.
+    static DEFAULTS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let defaults = DEFAULTS.get_or_init(crate::settings::default_settings);
     new.into_iter()
         .filter_map(|(k, v)| {
             let window_key = from_settings_window && SETTINGS_WINDOW_KEYS.contains(&k.as_str());
@@ -1044,8 +1071,15 @@ fn filter_settings(new: Map<String, Value>, from_settings_window: bool) -> Map<S
                     v = serde_json::Number::from_f64(n).map(Value::Number)?;
                 }
             }
+            // `false` and null mean "not set" (for example `overrideTaskbarGap`).
+            let unset = v.is_null() || v == Value::Bool(false);
             if let Some((_, min, max)) = SETTING_RANGES.iter().find(|(name, ..)| *name == k) {
-                ipc_num(Some(&v), *min, *max)?;
+                if !unset {
+                    ipc_num(Some(&v), *min, *max)?;
+                }
+            }
+            if k == "language" && !crate::localization::is_language_setting(v.as_str()?) {
+                return None;
             }
             if let Some((_, choices)) = SETTING_CHOICES.iter().find(|(name, _)| *name == k) {
                 if !choices.contains(&v.as_str()?) {
@@ -1077,11 +1111,11 @@ fn json_kind(v: &Value) -> u8 {
 fn channel_allowed(label: &str, channel: &str) -> bool {
     const PANEL_ONLY: &[&str] = &[
         "panel-height", "panel-hidden", "blur-panel", "show-acrylic", "mica-wallpaper-data",
-        "mica-wallpaper-same", "sleep-displays", "sleep-display", "apply-last-known-monitors",
+        "mica-wallpaper-same", "sleep-displays", "sleep-display",
     ];
     const SETTINGS_ONLY: &[&str] = &[
         "windowMinimize", "windowToggleMaximize", "windowClose", "windowStartDrag", "settings-ready",
-        "sendSettingsWindowPos", "reset-settings", "open-settings-file", "save-report",
+        "reset-settings", "open-settings-file", "save-report",
         "flush-vcp-cache", "get-window-history", "app-info",
     ];
     // The intro window may send only its own channels.
@@ -1138,6 +1172,10 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
             let _ = fs::write(known_displays_path(), "{}");
             a.settings.reset();
             a.process_settings(&Map::new(), true);
+            // A reset changes every key: the UDP server and the hotkeys must follow it too.
+            crate::hotkeys::apply();
+            let a = a.clone();
+            thread::spawn(move || crate::udp::apply(&a));
         }
         "open-settings" => crate::settings_window::open(&a),
         "open-settings-file" => {
@@ -1147,7 +1185,6 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
         "settings-ready" => crate::settings_window::on_ready(&a),
         "intro-ready" => crate::intro::on_ready(&a),
         "close-intro" => crate::intro::close(&a),
-        "sendSettingsWindowPos" => crate::settings_window::send_bounds(&a),
         "windowMinimize" | "windowToggleMaximize" | "windowClose" | "windowStartDrag" => {
             crate::settings_window::window_command(&webview_window, &channel)
         }
@@ -1181,7 +1218,7 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
                 },
             };
             a.set_recently_interacted();
-            a.update_brightness(&index, level, true, &json!("brightness"), true);
+            a.update_brightness(&index, level, true, &json!("brightness"));
         }
         "request-monitors" => a.emit("monitors-updated", a.monitors.lock().clone()),
         "full-refresh" => {
@@ -1198,8 +1235,11 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
         "get-refreshing" => a.emit("isRefreshing", a.is_refreshing.load(Ordering::SeqCst)),
         "log" => {
             // Strip control characters, so a web view cannot forge log lines.
-            let text: String = data.to_string().chars().filter(|c| !c.is_control()).take(500).collect();
-            eprintln!("[panel] {text}");
+            // Release builds have no console, so only debug builds print.
+            if cfg!(debug_assertions) {
+                let text: String = data.to_string().chars().filter(|c| !c.is_control()).take(500).collect();
+                crate::dlog!("panel", "{text}");
+            }
         }
         "pause-updates" => a.pause_monitor_updates(),
         "open-url" => match data.as_str() {
@@ -1215,7 +1255,6 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
         "panel-hidden" => panel::on_panel_hidden(&a),
         "blur-panel" => panel::show_panel(&a, false),
         "show-acrylic" => a.emit("set-acrylic-show", ()),
-        "apply-last-known-monitors" => a.set_known_brightness(),
         "sleep-displays" => {
             let mode = a.settings.get_key("sleepAction").as_str().unwrap_or("ps").to_string();
             a.sleep_displays(mode, 1000);
@@ -1224,7 +1263,7 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
             let Some(hwid) = ipc_monitor_id(Some(&data)) else { return };
             // Only a display that the app knows may get the power command.
             let known = a.monitors.lock().values().any(|m| {
-                m["hwid"].as_array().map(|h| h.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("#")).as_deref() == Some(hwid.as_str())
+                crate::util::hwid_str(m) == hwid
             });
             if known {
                 a.turn_off_display_ddc(&hwid, true);
@@ -1256,7 +1295,7 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
             }
         }
         "mica-wallpaper-same" => panel::on_mica_wallpaper_same(&a),
-        // Unknown channels are ignored (the original's later-phase channels land here).
+        // Unknown channels are ignored.
         _ => {}
     }
 }

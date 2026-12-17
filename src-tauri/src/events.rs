@@ -6,8 +6,10 @@
 //! does not get broadcasts such as WM_DISPLAYCHANGE.) The thread sleeps in GetMessageW.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use parking_lot::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use windows::core::{w, GUID};
@@ -34,36 +36,64 @@ const PBT_POWERSETTINGCHANGE: usize = 0x8013;
 const WTS_SESSION_LOCK: usize = 0x7;
 const WTS_SESSION_UNLOCK: usize = 0x8;
 
-/// A timer that a new call replaces (`clearTimeout` + `setTimeout`).
-struct Debounce {
-    gen: AtomicU64,
-    pending: AtomicBool,
+type Job = Box<dyn FnOnce() + Send>;
+
+struct DebounceState {
+    deadline: Option<Instant>,
+    job: Option<Job>,
+    timer_running: bool,
 }
+
+/// A timer that a new call replaces (`clearTimeout` + `setTimeout`). One thread waits for
+/// the newest deadline, so a burst of events does not start one thread for each event.
+struct Debounce(Mutex<DebounceState>);
 
 impl Debounce {
     const fn new() -> Self {
-        Debounce { gen: AtomicU64::new(0), pending: AtomicBool::new(false) }
+        Debounce(Mutex::new(DebounceState { deadline: None, job: None, timer_running: false }))
     }
 
     fn schedule(&'static self, delay: Duration, f: impl FnOnce() + Send + 'static) {
-        let gen = self.gen.fetch_add(1, Ordering::SeqCst) + 1;
-        self.pending.store(true, Ordering::SeqCst);
-        thread::spawn(move || {
-            thread::sleep(delay);
-            if self.gen.load(Ordering::SeqCst) == gen {
-                self.pending.store(false, Ordering::SeqCst);
-                f();
-            }
+        let mut s = self.0.lock();
+        s.deadline = Some(Instant::now() + delay);
+        s.job = Some(Box::new(f));
+        if s.timer_running {
+            return;
+        }
+        s.timer_running = true;
+        thread::spawn(move || loop {
+            let wait = {
+                let mut s = self.0.lock();
+                match s.deadline {
+                    Some(t) if t > Instant::now() => t - Instant::now(),
+                    Some(_) => {
+                        let job = s.job.take();
+                        s.deadline = None;
+                        s.timer_running = false;
+                        drop(s);
+                        if let Some(job) = job {
+                            job();
+                        }
+                        return;
+                    }
+                    None => {
+                        s.timer_running = false;
+                        return;
+                    }
+                }
+            };
+            thread::sleep(wait);
         });
     }
 
     fn cancel(&self) {
-        self.gen.fetch_add(1, Ordering::SeqCst);
-        self.pending.store(false, Ordering::SeqCst);
+        let mut s = self.0.lock();
+        s.deadline = None;
+        s.job = None;
     }
 
     fn is_pending(&self) -> bool {
-        self.pending.load(Ordering::SeqCst)
+        self.0.lock().deadline.is_some()
     }
 }
 
@@ -142,7 +172,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             WM_DISPLAYCHANGE => on_display_change(a),
             WM_POWERBROADCAST => match wparam.0 {
                 PBT_APMSUSPEND => {
-                    log::info("Event: suspend");
+                    crate::dlog!("events", "Event: suspend");
                     woke_up();
                 }
                 PBT_APMRESUMEAUTOMATIC => on_resume(a),
@@ -156,13 +186,13 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             },
             WM_WTSSESSION_CHANGE => match wparam.0 {
                 WTS_SESSION_LOCK => {
-                    log::info("Event: lock-screen");
+                    crate::dlog!("events", "Event: lock-screen");
                     if setting(a, "disableOnLockScreen") {
                         woke_up();
                     }
                 }
                 WTS_SESSION_UNLOCK => {
-                    log::info("Event: unlock-screen");
+                    crate::dlog!("events", "Event: unlock-screen");
                     if RECENTLY_WOKE.is_pending() {
                         if !setting(a, "disableAutoRefresh") {
                             handle_metrics_change(a, "unlock-screen");
@@ -213,13 +243,13 @@ fn on_power_setting(a: &App, guid: GUID, data: u32) {
         }
         if data == 2 {
             if !WINDOWS_IDLE.swap(true, Ordering::SeqCst) {
-                log::info("Displays have gone to sleep.");
+                crate::dlog!("events", "Displays have gone to sleep.");
                 // If a hardware event was about to run, stop it.
                 METRICS_TIMER.cancel();
                 MONITOR_TIMER.cancel();
             }
         } else if data == 0 && WINDOWS_IDLE.swap(false, Ordering::SeqCst) {
-            log::info("Displays have woken up.");
+            crate::dlog!("events", "Displays have woken up.");
             woke_up();
             handle_metrics_change(a, "GUID_SESSION_USER_PRESENCE");
         }
@@ -247,7 +277,7 @@ fn on_power_setting(a: &App, guid: GUID, data: u32) {
 
 /// `powerMonitor.on("resume")` (both handlers of the original).
 fn on_resume(a: &App) {
-    log::info("Event: resume");
+    crate::dlog!("events", "Event: resume");
     if setting(a, "restartOnWake") {
         a.handle.restart();
     }
@@ -288,7 +318,7 @@ fn after_hardware_change(a: &App) {
 
 /// `handleMonitorChange()`: a display was added or removed.
 fn handle_monitor_change(a: &App, kind: &str) {
-    log::info(&format!("Event: handleMonitorChange ({kind})"));
+    crate::dlog!("events", "Event: handleMonitorChange ({kind})");
     let block = a.block_bad_displays();
     let wait = seconds(a, "hardwareRestoreSeconds", 5);
     MONITOR_TIMER.schedule(wait, || {
@@ -299,15 +329,12 @@ fn handle_monitor_change(a: &App, kind: &str) {
         }
         after_hardware_change(a);
     });
-    thread::spawn(move || {
-        thread::sleep(wait);
-        block.release();
-    });
+    block.release_after(wait);
 }
 
 /// `handleMetricsChange()`: the displays changed mode, woke up, or the session unlocked.
 fn handle_metrics_change(a: &App, kind: &str) {
-    log::info(&format!("Event: handleMetricsChange ({kind})"));
+    crate::dlog!("events", "Event: handleMetricsChange ({kind})");
     let block = a.block_bad_displays();
     METRICS_TIMER.schedule(seconds(a, "idleRestoreSeconds", 7), || {
         // If handleMonitorChange is going to run, it does this work.
@@ -322,10 +349,7 @@ fn handle_metrics_change(a: &App, kind: &str) {
         crate::schedule::apply_current_event(a, true);
     });
     let release = seconds(a, "idleRestoreSeconds", 3);
-    thread::spawn(move || {
-        thread::sleep(release);
-        block.release();
-    });
+    block.release_after(release);
 }
 
 /// `handleAccentChange()`: Windows sends many of these messages at once; act 2 s after the last.
@@ -338,13 +362,4 @@ fn handle_accent_change() {
         crate::panel::send_mica_wallpaper(a);
         crate::tray::update_icon(a);
     });
-}
-
-/// A small log helper: debug builds print to stderr, release builds print nothing.
-mod log {
-    pub fn info(s: &str) {
-        if cfg!(debug_assertions) {
-            eprintln!("[events] {s}");
-        }
-    }
 }

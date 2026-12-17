@@ -23,9 +23,7 @@
       body.dataset["acrylicShow"] = false;
       window.dispatchEvent(new CustomEvent("sleepUpdated", { detail: true }));
     }
-    window.isAcrylic = false;
     root().dataset["visible"] = window.showPanel;
-    window.sleep = !visible;
     // Blur all inputs to fix visual bugs
     if (document.activeElement) document.activeElement.blur();
   }
@@ -62,7 +60,6 @@
   function panelAnimationDone() {
     if (window.showPanel === false) {
       ipc.send("panel-hidden");
-      window.sleep = true;
       body.dataset["acrylicShow"] = false;
       root().dataset["sleep"] = true;
       window.dispatchEvent(new CustomEvent("sleepUpdated", { detail: true }));
@@ -90,7 +87,6 @@
   ipc.on("monitors-updated", (e, monitors) => {
     if (JSON.stringify(window.allMonitors) === JSON.stringify(monitors)) return false;
     window.allMonitors = monitors;
-    window.lastUpdate = Date.now();
     window.dispatchEvent(new CustomEvent("monitorsUpdated", { detail: monitors }));
   });
 
@@ -204,13 +200,14 @@
   // The original blurs with StackBlur (radius 30 * scale). A canvas Gaussian blur with
   // sigma = (radius + 1) / sqrt(6) gives nearly the same result. The image is drawn larger
   // than the canvas, so the blur does not fade at the edges.
-  let lastPath = "";
+  // Compare a short file key (time and size), so the panel does not keep the raw image.
+  let lastKey = "";
   ipc.on("mica-wallpaper-create", (event, wallpaper) => {
-    if (lastPath === wallpaper.path) {
+    if (wallpaper.key && lastKey === wallpaper.key) {
       ipc.send("mica-wallpaper-same");
       return false;
     }
-    lastPath = wallpaper.path;
+    lastKey = wallpaper.key || "";
     const img = new Image();
     const ratio = wallpaper.size.width / wallpaper.size.height;
     const canvas = document.createElement("canvas");
@@ -254,13 +251,9 @@
   window.pauseMonitorUpdates = () => ipc.send("pause-updates");
   window.sendHeight = (height) => ipc.send("panel-height", height);
   window.panelAnimationDone = panelAnimationDone;
-  window.setPanelVisibility = setPanelVisibility;
   window.turnOffDisplays = turnOffDisplays;
-  window.detectSunValley = detectSunValley;
   window.allMonitors = [];
-  window.lastUpdate = Date.now();
   window.showPanel = false;
-  window.isAcrylic = false;
   window.reactReady = false;
   window.theme = "dark";
   window.settings = {};

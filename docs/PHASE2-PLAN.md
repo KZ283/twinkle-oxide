@@ -1,7 +1,8 @@
 # Phase 2 plan: the rest of the port
 
-Status on 2026-12-17: all steps are done. This file lists the
-work in the order it was done. Each step ended with a test and a commit.
+Status on 2026-12-17: all steps are done. This file is the plan as it was written, kept as a
+record. Where a step says "now", it describes the state before that step.
+Each step ended with a test and a commit.
 
 Rules for every step:
 
@@ -10,7 +11,7 @@ Rules for every step:
 - Security: check all IPC input in Rust. Add each new channel to `channel_allowed` for the window
   that uses it. No network code, no shell strings.
 - Optimization: no polling when an OS event exists. Threads sleep when the feature is off. Measure
-  idle CPU and memory with `measure.ps1` after the step.
+  idle CPU and memory after the step (with a local script; `bench/` has the benchmark).
 - Cleanup: remove placeholders that the step replaces. No unused code or warnings.
 - Before a push: scan the full history for personal data (see the memory notes).
 
@@ -104,7 +105,7 @@ Many later steps use these events.
 - UDP server: off by default, localhost only by default, the key required, and only the settings
   window can switch it on.
 
-## Finish
+## Finish (done)
 
 - Run the benchmark again and update `bench/README.md` and the README performance section.
 - Update the README status section.

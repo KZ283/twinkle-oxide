@@ -11,7 +11,15 @@ const LANGS: &[&str] = &[
     "zh-Hant", "zh_Hans",
 ];
 
+/// True for "system" and for the ID of a language file.
+pub fn is_language_setting(id: &str) -> bool {
+    id == "system" || LANGS.contains(&id)
+}
+
 fn read_lang(app: &App, id: &str) -> Option<Value> {
+    if !LANGS.contains(&id) {
+        return None;
+    }
     let asset = app.handle.asset_resolver().get(format!("localization/{id}.json"))?;
     serde_json::from_slice(&asset.bytes).ok()
 }
