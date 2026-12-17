@@ -283,6 +283,10 @@ impl App {
         if new.keys().any(|k| k.starts_with("detectIdle")) {
             crate::idle::settings_changed();
         }
+        if ["udpEnabled", "udpRemote", "udpPortStart"].iter().any(|k| new.contains_key(*k)) {
+            let a = app().clone();
+            thread::spawn(move || crate::udp::apply(&a));
+        }
         if new.contains_key("hotkeys") {
             crate::hotkeys::apply();
         }
@@ -976,12 +980,15 @@ const EXTRA_SETTING_KEYS: &[&str] = &[
     "linkedLevelsActive", "disableThemeChanges", "disablePowerNotifications", "reloadTray",
     "reloadFlyout", "useTaskbarRegistry",
 ];
-/// Setting keys that only the app itself writes. The UDP keys are here because the port has no
-/// UDP server: a web view must not be able to switch on remote commands.
+/// Setting keys that only the app itself writes. The UDP options are here so that the panel
+/// cannot switch on remote commands. Only the settings window may change them (see below).
+/// The UDP key and the active port are never written from a web view.
 const PROTECTED_SETTING_KEYS: &[&str] = &[
     "uuid", "udpKey", "settingsVer", "settingsBuild", "analytics", "udpEnabled", "udpRemote",
     "udpPortStart", "udpPortActive", "isWin11", "lastDetectedDDCCIMethod", "autoDisabledWMI",
 ];
+/// Protected keys that the settings window (and only it) may change: the UDP server options.
+const SETTINGS_WINDOW_KEYS: &[&str] = &["udpEnabled", "udpRemote", "udpPortStart"];
 /// Numeric settings and their allowed range.
 const SETTING_RANGES: &[(&str, f64, f64)] = &[
     ("updateInterval", 100.0, 2000.0),
@@ -997,6 +1004,7 @@ const SETTING_RANGES: &[(&str, f64, f64)] = &[
     ("adjustmentTimeLatitude", -90.0, 90.0),
     ("adjustmentTimeLongitude", -180.0, 180.0),
     ("ddcPowerOffValue", 4.0, 6.0),
+    ("udpPortStart", 1.0, 65535.0),
 ];
 /// String settings that take one of a fixed set of values.
 const SETTING_CHOICES: &[(&str, &[&str])] = &[
@@ -1017,11 +1025,12 @@ const MAX_SETTING_STRING: usize = 256;
 /// Only setting keys that the app knows, with the JSON type of their default.
 /// Unknown keys, protected keys and values of the wrong type from a web view are dropped.
 /// Number fields from `<input type="number">` arrive as strings: they become numbers here.
-fn filter_settings(new: Map<String, Value>) -> Map<String, Value> {
+fn filter_settings(new: Map<String, Value>, from_settings_window: bool) -> Map<String, Value> {
     let defaults = crate::settings::default_settings();
     new.into_iter()
         .filter_map(|(k, v)| {
-            if PROTECTED_SETTING_KEYS.contains(&k.as_str()) {
+            let window_key = from_settings_window && SETTINGS_WINDOW_KEYS.contains(&k.as_str());
+            if PROTECTED_SETTING_KEYS.contains(&k.as_str()) && !window_key {
                 return None;
             }
             if EXTRA_SETTING_KEYS.contains(&k.as_str()) {
@@ -1113,7 +1122,7 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
                 return;
             }
             let new = data.get("newSettings").and_then(Value::as_object).cloned().unwrap_or_default();
-            let new = filter_settings(new);
+            let new = filter_settings(new, webview_window.label() == crate::settings_window::SETTINGS_LABEL);
             if new.is_empty() {
                 return;
             }
@@ -1297,7 +1306,7 @@ mod tests {
             "updateInterval": "fast",
             "linkedLevelsActive2": true
         });
-        let out = filter_settings(input.as_object().unwrap().clone());
+        let out = filter_settings(input.as_object().unwrap().clone(), false);
         let keys: Vec<&str> = out.keys().map(String::as_str).collect();
         assert_eq!(keys, ["theme", "linkedLevelsActive", "overrideTaskbarPosition"]);
     }
@@ -1316,11 +1325,22 @@ mod tests {
             "disableThemeChanges": true,
             "reloadTray": "yes"
         });
-        let out = filter_settings(input.as_object().unwrap().clone());
+        let out = filter_settings(input.as_object().unwrap().clone(), false);
         assert_eq!(out.get("adjustmentTimeLatitude"), Some(&json!(45.5)));
         assert_eq!(out.get("sleepAction"), Some(&json!("ps_ddcci")));
         assert_eq!(out.get("disableThemeChanges"), Some(&json!(true)));
         assert_eq!(out.len(), 3, "{out:?}");
+    }
+
+    #[test]
+    fn only_the_settings_window_changes_the_udp_options() {
+        let input = json!({ "udpEnabled": true, "udpRemote": true, "udpPortStart": 70000, "udpKey": "x", "udpPortActive": 1 });
+        assert!(filter_settings(input.as_object().unwrap().clone(), false).is_empty());
+        let out = filter_settings(input.as_object().unwrap().clone(), true);
+        let keys: Vec<&str> = out.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["udpEnabled", "udpRemote"], "the port is out of range, the key and active port stay protected");
+        let out = filter_settings(json!({ "udpPortStart": "14800" }).as_object().unwrap().clone(), true);
+        assert_eq!(out.get("udpPortStart"), Some(&json!(14800.0)));
     }
 
     #[test]

@@ -5,7 +5,7 @@
 // the live DOM, so focus, carets and slider drags stay.
 //
 // Differences from the original, on purpose:
-// - No analytics option and no UDP server options: the port has neither feature.
+// - No analytics option: the port has no analytics.
 // - No "Get coordinates" button: the original asked a web service. The port makes no
 //   network requests. Type the coordinates in.
 // - The Updates page shows the version only. The port has no update download.
@@ -1116,6 +1116,13 @@
       h("div", { className: "pageSection debug" },
         h("div", { className: "sectionTitle" }, "Other"),
         SettingsOption({ title: "Dev Mode", input: renderToggle("isDev") }),
+        SettingsOption({ title: "UDP Server", expandable: true, children: [
+          SettingsChild({ title: "Enable UDP server", input: renderToggle("udpEnabled") }),
+          SettingsChild({ title: "Enable UDP commands outside of localhost", input: renderToggle("udpRemote") }),
+          SettingsChild({ title: "Default port for UDP commands", input: num("udpPortStart", 1, 65535) }),
+          SettingsChild({ title: `Active port: ${r.udpPortActive}` }),
+          SettingsChild({ title: `UDP key: ${r.udpKey}` }),
+        ] }),
         SettingsOption({ title: "DDC/CI Scanning Mode", description: `Last test result: ${r.lastDetectedDDCCIMethod}`,
           input: select(r.preferredDDCCIMethod, [["auto", "Auto"], ["fast", "Fast"], ["accurate", "Accurate"], ["no-validation", "No validation"], ["legacy", "Legacy (v1.15.4 behavior)"]], (e) => setSetting("preferredDDCCIMethod", e.target.value)) }),
         SettingsOption({ title: T.t("SETTINGS_MONITORS_HDR_DISPLAYS_TITLE"), description: T.t("SETTINGS_MONITORS_HDR_DISPLAYS_DESC"), expandable: true, children: monitorMapToggles("hdrDisplays") }),

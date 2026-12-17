@@ -4,7 +4,7 @@ A Rust and Tauri port of [Twinkle Tray](https://github.com/xanderfrangos/twinkle
 The original is by Xander Frangos and is MIT licensed. This port keeps its behavior, settings
 format, IPC channel names, CSS and translations.
 
-## Status: phase 2 done (except step 10)
+## Status: phase 2 done
 
 Done:
 
@@ -28,14 +28,14 @@ Done:
 - Display, power and session events (wake, unlock, display changes, theme changes).
 - The intro window, the DDC/CI method test ("auto") and the command-line arguments of the
   original (`--List`, `--MonitorNum`, `--MonitorID`, `--All`, `--Set`, `--Offset`, `--UseTime`,
-  `--VCP`, `--Overlay`, `--Panel`).
+  `--VCP`, `--Overlay`, `--Panel`, `--UDP`).
+- Apple Studio Display brightness over USB HID. Caution: this part is not tested on a real Studio
+  Display yet. The unit tests check the report format against the original module.
+- The UDP command server (Debug page, off by default).
 
-Not done yet: Apple Studio Display and the UDP server (step 10 of
-[docs/PHASE2-PLAN.md](docs/PHASE2-PLAN.md), to decide).
-
-Left out on purpose: analytics, the update check and download, the "Get coordinates" button (it
-asked a web service for the location; type the coordinates in) and the UDP server options. The
-port makes no network requests.
+Left out on purpose: analytics, the update check and download, and the "Get coordinates" button
+(it asked a web service for the location; type the coordinates in). The port makes no outgoing
+network requests. It listens on the network only when you switch on the UDP server.
 
 ## Build
 
@@ -62,7 +62,13 @@ loses focus.
   0–255, monitor id length and characters, panel height, the mica image type and size. Settings
   from a web view must use known keys with the type of their default, numbers must be in range,
   some keys take only a fixed set of values, and one message is at most 256 KB. Some keys are
-  protected (for example the UDP keys, so a web view cannot switch on remote commands).
+  protected: the panel cannot switch on the UDP server, and no web view can change the UDP key.
+- The UDP server is off by default. It listens on 127.0.0.1 unless "commands outside of
+  localhost" is on. Every message must carry the UDP key (a random UUID). The key check takes
+  the same time for every wrong key, and a wrong key gets no answer, so the server cannot
+  amplify traffic. It handles at most 20 messages each second, of at most 4 KB.
+- The Studio Display code sends only the brightness report of the original module, to devices
+  with the Apple vendor and product ID.
 - Each window may send only its own channels: the settings window cannot set the panel height or
   turn the displays off, and the panel cannot reset the settings or control the settings window.
 - The settings window builds all text from data with DOM text nodes, never with `innerHTML`.

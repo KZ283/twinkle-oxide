@@ -19,6 +19,7 @@ pub mod settings_window;
 pub mod startup;
 pub mod theme;
 pub mod tray;
+pub mod udp;
 pub mod util;
 
 use tauri::{Manager, WindowEvent};
@@ -40,6 +41,7 @@ pub fn run() {
             tray::create_tray(&a)?;
             intro::open(&a);
             cli::start_pipe_server();
+            udp::apply(&a);
             hotkeys::start();
             schedule::start();
             idle::start();
