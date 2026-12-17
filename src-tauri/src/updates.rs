@@ -24,7 +24,7 @@ use crate::settings::APP_VERSION;
 use crate::util::{get_version_value, truthy};
 
 /// The GitHub repository whose releases the app checks. GitHub forwards a renamed repository.
-pub const REPO: &str = "KZ283/twinkle-tray-rs";
+pub const REPO: &str = "KZ283/twinkle-oxide";
 const MAX_RESPONSE: usize = 1024 * 1024;
 const MAX_NOTES: usize = 10_000;
 const TIMEOUT_MS: i32 = 10_000;
