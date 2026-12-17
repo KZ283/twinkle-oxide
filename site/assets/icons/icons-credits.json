@@ -1,29 +1,5 @@
 [
   {
-    "file": "microsoft-edge.svg",
-    "icon": "logos:microsoft-edge",
-    "name": "Microsoft Edge",
-    "kind": "colour",
-    "source": "gilbarbara/logos@d6960edc1b7309d392c76e40d3a320df7f9ff85c",
-    "author": "Gil Barbara",
-    "licence": "CC0-1.0",
-    "url": "https://github.com/gilbarbara/logos",
-    "trademark": true,
-    "markUrl": "https://www.microsoft.com/en-us/windows/microsoft-edge"
-  },
-  {
-    "file": "microsoft-windows-icon.svg",
-    "icon": "logos:microsoft-windows-icon",
-    "name": "Microsoft Windows",
-    "kind": "colour",
-    "source": "gilbarbara/logos@d6960edc1b7309d392c76e40d3a320df7f9ff85c",
-    "author": "Gil Barbara",
-    "licence": "CC0-1.0",
-    "url": "https://github.com/gilbarbara/logos",
-    "trademark": true,
-    "markUrl": "https://www.microsoft.com/windows"
-  },
-  {
     "file": "rust.svg",
     "icon": "logos:rust",
     "name": "Rust",

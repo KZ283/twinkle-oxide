@@ -143,6 +143,15 @@ features on):
 Most of the memory and the remaining idle CPU (about 0.1 s per 40 s) belong to the WebView2
 processes.
 
+## Trademarks and affiliation
+
+Twinkle Oxide is not affiliated with or endorsed by the Twinkle Tray project, Microsoft, Apple or
+any monitor maker. Product names appear only to describe compatibility. See
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## License
 
-MIT. See [LICENSE](LICENSE), which keeps the copyright notice of the original project.
+MIT. See [LICENSE](LICENSE), which keeps the copyright notice of the original project, and
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the other parts and their licenses.
+The software comes with no warranty. DDC/CI writes go straight to the monitor: use the app at your
+own risk.

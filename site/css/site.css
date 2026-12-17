@@ -263,6 +263,8 @@ kbd { font: 500 13px/1 var(--font-mono); padding: 7px 9px; border-radius: 6px; b
 /* ---------- FAQ head: the real icons of what the app is built on ---------- */
 .stack-icons { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-5); }
 .stack-icons li { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 10px; font: 500 15px/1.2 var(--font-text); }
+/* Lucide line icons drawn in black (currentColor in an <img>): show them light on the dark ground. */
+.stack-icons .ic-line { filter: invert(0.92); }
 /* an in-text link: the underline look, no arrow chip */
 .faq p a { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-strong); transition: text-decoration-color 160ms ease; }
 @media (hover: hover) { .faq p a:hover { text-decoration-color: currentColor; } }
