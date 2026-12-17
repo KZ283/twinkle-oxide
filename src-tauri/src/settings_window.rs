@@ -67,6 +67,8 @@ pub fn on_ready(app: &App) {
         std::thread::sleep(std::time::Duration::from_millis(100));
         let a = get_app();
         crate::panel::send_mica_wallpaper(a);
+        // The original checks when the settings window opens (here: the daily check, if on).
+        crate::updates::check(a, false);
         let _ = win.show();
         let _ = win.set_focus();
         send_bounds(a);

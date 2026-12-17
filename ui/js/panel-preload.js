@@ -126,6 +126,10 @@
     window.dispatchEvent(new CustomEvent("isRefreshing", { detail: newValue }));
   });
 
+  ipc.on("latest-version", (event, version) => {
+    window.dispatchEvent(new CustomEvent("updateUpdated", { detail: version }));
+  });
+
   ipc.on("settings-updated", (event, settings) => {
     window.settings = settings;
     detectSunValley();

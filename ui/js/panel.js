@@ -494,6 +494,7 @@
       mons,
       state.linkedLevelsActive,
       state.names,
+      state.update && [state.update.version, state.update.show],
       state.sleeping,
       state.isRefreshing,
       state.update,
@@ -509,6 +510,29 @@
       localValues["__inputs"],
     ]);
   }
+
+  // The update bar of the original. The port does not download or run files: the button opens
+  // the release page in the browser, and the user downloads the new version there.
+  function updateBar() {
+    const u = state.update;
+    if (!u || !u.show) return null;
+    return h(
+      "div",
+      { className: "updateBar" },
+      h("div", { className: "left" }, T.t("PANEL_UPDATE_AVAILABLE"), " (", u.version, ")"),
+      h(
+        "div",
+        { className: "right" },
+        h("a", { onClick: () => window.ttIpc.send("open-update-page") }, "Open"),
+        h("a", { className: "icon", title: T.t("GENERIC_DISMISS"), onClick: () => window.ttIpc.send("ignore-update") }, "\uEF2C")
+      )
+    );
+  }
+
+  window.addEventListener("updateUpdated", (e) => {
+    state.update = e.detail || false;
+    render();
+  });
 
   let mica = null;
   function micaElement() {
@@ -569,6 +593,7 @@
         )
       ),
       state.sleeping ? h("div") : getMonitors(),
+      updateBar(),
       micaElement()
     );
     const old = document.getElementById("panel");
@@ -663,6 +688,7 @@
   window.reactReady = true;
 
   window.ttIpc.send("get-mica-wallpaper");
+  window.ttIpc.send("request-update");
   window.ttIpc.send("get-refreshing");
   window.ttIpc.send("request-localization");
   setTimeout(() => window.ttIpc.send("request-localization"), 200);

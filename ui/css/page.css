@@ -1008,3 +1008,8 @@ body[data-is-win11=true] .win10only {
 .try-catch-failure {
   user-select: auto;
 }
+
+/* Port: release notes are plain text (no Markdown, no HTML). */
+.changelog.plain {
+  white-space: pre-wrap;
+}

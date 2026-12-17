@@ -302,6 +302,7 @@ impl App {
             let a = app().clone();
             thread::spawn(move || crate::udp::apply(&a));
         }
+        crate::updates::settings_changed(self, new);
         if new.contains_key("hotkeys") {
             crate::hotkeys::apply();
         }
@@ -1116,7 +1117,7 @@ fn channel_allowed(label: &str, channel: &str) -> bool {
     const SETTINGS_ONLY: &[&str] = &[
         "windowMinimize", "windowToggleMaximize", "windowClose", "windowStartDrag", "settings-ready",
         "reset-settings", "open-settings-file", "save-report",
-        "flush-vcp-cache", "get-window-history", "app-info",
+        "flush-vcp-cache", "get-window-history", "app-info", "check-for-updates",
     ];
     // The intro window may send only its own channels.
     const INTRO_CHANNELS: &[&str] = &["intro-ready", "close-intro", "request-localization", "log"];
@@ -1183,6 +1184,11 @@ pub fn ipc_send(webview_window: tauri::WebviewWindow, channel: String, data: Opt
             open_in_notepad(&crate::settings::settings_path());
         }
         "settings-ready" => crate::settings_window::on_ready(&a),
+        // Updates: a check only. No channel takes a URL or a file from a web view.
+        "check-for-updates" => crate::updates::check(&a, true),
+        "request-update" => crate::updates::resend(&a),
+        "ignore-update" => crate::updates::dismiss(&a),
+        "open-update-page" => crate::updates::open_release_page(),
         "intro-ready" => crate::intro::on_ready(&a),
         "close-intro" => crate::intro::close(&a),
         "windowMinimize" | "windowToggleMaximize" | "windowClose" | "windowStartDrag" => {
