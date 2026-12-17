@@ -55,6 +55,11 @@
     "shortDescription": "Monitor brightness from the system tray",
     "longDescription": "Twinkle Oxide is an unofficial Rust port of Twinkle Tray. It controls the brightness of external monitors over DDC/CI and of laptop panels over WMI.",
     "licenseFile": "../LICENSE",
+    "resources": {
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../THIRD-PARTY-RUST.md": "THIRD-PARTY-RUST.md"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

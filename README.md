@@ -46,11 +46,18 @@ only when you switch on the UDP server.
 
 ## Install
 
-Build the installer (see below) and run `Twinkle Oxide_1.0.0_x64-setup.exe`. It installs for the
-current user, with no admin rights. The exe is not signed, so Windows SmartScreen can show
+Download `Twinkle Oxide_1.0.0_x64-setup.exe` from the
+[latest release](https://github.com/KZ283/twinkle-oxide/releases/latest) and run it. It installs for
+the current user, with no admin rights. Each release lists the SHA-256 checksum of the installer. The exe is not signed, so Windows SmartScreen can show
 "Windows protected your PC": select "More info", then "Run anyway". Uninstall from Windows
 Settings > Apps. The uninstaller removes the app, its shortcuts, its startup entry and its
 WebView2 cache. It keeps the settings in `%APPDATA%\twinkle-oxide`, as the original does.
+
+## Icons and intro video
+
+The sparkle icon and the intro video are our own. `tools/icon/sparkle.svg` is the master drawing.
+`python tools/icon/make_icons.py` makes every icon file, and `python tools/intro/make_intro.py`
+makes the intro video (both need Pillow; the video also needs ffmpeg).
 
 ## Build
 
@@ -64,6 +71,10 @@ cargo build --release
 The exe is `src-tauri\target\release\twinkle-oxide.exe`. For the NSIS installer, install the
 Tauri CLI once (`cargo install tauri-cli --version "^2"`), then run `cargo tauri build` in
 `src-tauri`. The installer is in `src-tauri\target\release\bundle\nsis`.
+
+After a dependency change, make the Rust license notices again: install cargo-about once
+(`cargo install cargo-about --locked --features cli`), then run
+`cargo about generate about.hbs -o ../THIRD-PARTY-RUST.md` in `src-tauri`.
 
 The UI files in `ui/` are embedded at compile time. After a UI change, touch `src-tauri/src/lib.rs`
 before you build.
@@ -120,8 +131,8 @@ the refresh when the panel opens is 2.2x faster (170 ms to 78 ms), the monitor b
 in 0.1 ms in place of 85 ms, and DDC/CI operations are 1.1–1.2x faster (the monitor sets the
 limit there).
 
-- Release build: one 7.0 MB exe (LTO, `opt-level = 3`, stripped, `panic = "abort"`). The intro
-  video of the original is 1.1 MB of it.
+- Release build: one 5.7 MB exe (LTO, `opt-level = 3`, stripped, `panic = "abort"`). The
+  installer is 2.1 MB. The intro video is our own 22 KB drawing (`tools/intro`).
 - No background feature polls. The time adjustments sleep until the next event, idle detection
   sleeps until the idle limit, profiles use a foreground-window event hook, and the tray-scroll
   mouse hook runs only for 10 s after the cursor was on the icon.
@@ -135,7 +146,7 @@ features on):
 
 | | Rust port | Original (Electron) |
 |---|---|---|
-| Disk size | 7.0 MB exe + WebView2 (part of Windows) | 297 MB |
+| Disk size | 5.7 MB exe + WebView2 (part of Windows) | 297 MB |
 | Working set | 57–108 MB | 90 MB |
 | Private memory | 227–233 MB | 221 MB |
 | CPU of the app process | 0.00 s | — |

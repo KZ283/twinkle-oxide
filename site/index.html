@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Twinkle Oxide: monitor brightness for Windows, ported to Rust</title>
-<meta name="description" content="An unofficial Rust and Tauri 2 port of Twinkle Tray 1.17.2. It sets external monitors over DDC/CI and laptop panels over WMI from one 7.0 MB exe.">
+<meta name="description" content="An unofficial Rust and Tauri 2 port of Twinkle Tray 1.17.2. It sets external monitors over DDC/CI and laptop panels over WMI from one 5.7 MB exe.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Twinkle Oxide: monitor brightness for Windows, ported to Rust">
-<meta property="og:description" content="An unofficial Rust and Tauri 2 port of Twinkle Tray 1.17.2, in one 7.0 MB exe.">
+<meta property="og:description" content="An unofficial Rust and Tauri 2 port of Twinkle Tray 1.17.2, in one 5.7 MB exe.">
 <meta property="og:image" content="https://kz283.github.io/twinkle-oxide/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0f1f10">
 <link rel="canonical" href="https://kz283.github.io/twinkle-oxide/">
 <meta name="site-kind" content="software">
@@ -51,7 +52,7 @@
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>Twinkle Oxide</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="sparkle" aria-hidden="true"></span>Twinkle Oxide</a>
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item">
         <a class="nav__link" href="#features">Features <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
@@ -78,7 +79,7 @@
       <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="btn btn--primary" href="#speed">Compare the speed</a>
+      <a class="btn btn--primary" href="https://github.com/KZ283/twinkle-oxide/releases/latest" rel="noopener noreferrer">Download</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -94,9 +95,9 @@
       <div class="hero__head">
         <div>
           <h1 id="hero-h">Monitor brightness for Windows, in Rust</h1>
-          <p class="hero__lead">Twinkle Oxide is an unofficial port of Twinkle Tray 1.17.2 to Rust and Tauri 2. One 7.0 MB exe sets your monitors over DDC/CI and your laptop panel over WMI.</p>
+          <p class="hero__lead">Twinkle Oxide is an unofficial port of Twinkle Tray 1.17.2 to Rust and Tauri 2. One 5.7 MB exe sets your monitors over DDC/CI and your laptop panel over WMI.</p>
         </div>
-        <div class="btn-row"><a class="btn btn--primary" href="#speed">Compare the speed<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#features">See the features</a></div>
+        <div class="btn-row"><a class="btn btn--primary" href="https://github.com/KZ283/twinkle-oxide/releases/latest" rel="noopener noreferrer">Download for Windows<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#speed">Compare the speed</a></div>
       </div>
       <div class="hero__stage" id="stage">
         <div class="frame mon-stage" data-product="monitor" data-product-place="stage" role="img" aria-label="A wide desktop monitor on a stand, its screen and the desk lit by its backlight. The flyout beside it sets the level.">
@@ -246,16 +247,16 @@
   <section class="section" id="size" aria-labelledby="size-h">
     <div class="wrap">
       <div class="size">
-        <h2 id="size-h" class="size__type mo-lt__type" data-moment="liquid-type" data-moment-opts='{"strength": 0.9}'>7 MB, not 297 MB</h2>
-        <p class="t-lead size__lead">The release build is one exe: LTO, opt-level 3, stripped. The 1.1 MB intro video of the original is inside it. WebView2 is part of Windows, so no browser runtime ships with the app.</p>
+        <h2 id="size-h" class="size__type mo-lt__type" data-moment="liquid-type" data-moment-opts='{"strength": 0.9}'>6 MB, not 297 MB</h2>
+        <p class="t-lead size__lead">The release build is one exe: LTO, opt-level 3, stripped. The installer is 2.1 MB. WebView2 is part of Windows, so no browser runtime ships with the app.</p>
         <dl class="size__facts">
-          <div><dt>Release exe</dt><dd>7.0 MB</dd></div>
-          <div><dt>Intro video in it</dt><dd>1.1 MB</dd></div>
+          <div><dt>Release exe</dt><dd>5.7 MB</dd></div>
+          <div><dt>Installer</dt><dd>2.1 MB</dd></div>
           <div><dt>Build</dt><dd>LTO, opt-level 3</dd></div>
           <div><dt>Panic</dt><dd>abort</dd></div>
         </dl>
-        <div class="size__bars" role="img" aria-label="Two bars to scale: the 7.0 MB exe is a thin sliver beside the 297 MB install of the original">
-          <div class="size__bar size__bar--rs"><span></span><b>Twinkle Oxide · 7.0 MB exe</b></div>
+        <div class="size__bars" role="img" aria-label="Two bars to scale: the 5.7 MB exe is a thin sliver beside the 297 MB install of the original">
+          <div class="size__bar size__bar--rs"><span></span><b>Twinkle Oxide · 5.7 MB exe</b></div>
           <div class="size__bar size__bar--el"><span></span><b>Original · 297 MB install</b></div>
         </div>
       </div>
@@ -395,15 +396,15 @@
   <div class="wrap">
     <div class="closing__cta close--type">
       <div class="section-head">
-        <h2 id="close-h">Compare the speed, test by test</h2>
-        <p>Eight tests, three runs of 20 rounds, the same messages to each app.</p>
+        <h2 id="close-h">Get Twinkle Oxide 1.0.0</h2>
+        <p>Free and open source. Windows 10 and 11, a 2.1 MB installer, no admin rights.</p>
       </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="#speed">Compare the speed<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="btn btn--primary btn--xl btn--wide" href="https://github.com/KZ283/twinkle-oxide/releases/latest" rel="noopener noreferrer">Download for Windows<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
     </div>
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
-          <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>Twinkle Oxide</a>
+          <a class="nav__logo" href="#top"><span class="mark" data-mark="sparkle" aria-hidden="true"></span>Twinkle Oxide</a>
           <p class="footer__lede">An unofficial Rust and Tauri 2 port of Twinkle Tray by Xander Frangos. MIT License.</p>
         </div>
         <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#settings">Settings</a></li><li><a href="#control">Control</a></li></ul></div>
