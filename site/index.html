@@ -237,7 +237,7 @@
           <li><span class="rows__name">Studio Display</span><p>Apple Studio Display over USB HID. Not yet tested on a real one.</p></li>
         </ul>
         <div class="panel panel--diagram span-7 start-6">
-          <div class="dg" data-diagram><script type="application/json">{"layout":"hub","alt":"Twinkle Oxide reaches displays over DDC/CI, WMI, the HDR SDR level and USB HID.","center":{"label":"Monitor thread","icon":"ui:cpu"},"spokes":[{"label":"DDC/CI","icon":"ui:monitor","meta":"dxva2"},{"label":"WMI","icon":"ui:laptop","meta":"laptop panel"},{"label":"SDR level","icon":"ui:sun","meta":"DisplayConfig"},{"label":"USB HID","icon":"ui:usb","meta":"Studio Display"}]}</script></div>
+          <div class="dg" data-diagram><script type="application/json">{"layout":"hub","phoneLoop":true,"alt":"Twinkle Oxide reaches displays over DDC/CI, WMI, the HDR SDR level and USB HID.","center":{"label":"Monitor thread","icon":"ui:cpu"},"spokes":[{"label":"DDC/CI","icon":"ui:monitor","cap":true,"meta":"dxva2"},{"label":"WMI","icon":"ui:laptop","cap":true,"meta":"laptop panel"},{"label":"SDR level","icon":"ui:sun","cap":true,"meta":"DisplayConfig"},{"label":"USB HID","icon":"ui:usb","cap":true,"meta":"Studio Display"}]}</script></div>
         </div>
       </div>
     </div>
@@ -356,7 +356,7 @@
           <li><span class="rows__name">Pipe and Notepad</span><p>The pipe client checks that the server runs as the same user. Notepad runs from its full path.</p></li>
         </ul>
         <div class="panel panel--diagram span-7 start-6">
-          <div class="dg" data-diagram><script type="application/json">{"layout":"lanes","curve":"curve","alt":"A message from a web view goes through ipc_send to the Rust checks, then to the monitors, the settings or the windows.","input":{"label":"UI","icon":"ui:app-window","meta":"ipc_send"},"core":{"label":"Rust checks","icon":"ui:shield-check"},"lanes":[{"label":"Monitors","icon":"ui:monitor","meta":"0–100"},{"label":"Settings","icon":"ui:settings","meta":"known keys"},{"label":"Windows","icon":"ui:app-window","meta":"own channels"}]}</script></div>
+          <div class="dg" data-diagram><script type="application/json">{"layout":"lanes","phoneLoop":true,"curve":"curve","alt":"A message from a web view goes through ipc_send to the Rust checks, then to the monitors, the settings or the windows.","input":{"label":"UI","icon":"ui:app-window","meta":"ipc_send"},"core":{"label":"Rust checks","icon":"ui:shield-check"},"lanes":[{"label":"Monitors","icon":"ui:monitor","meta":"0–100"},{"label":"Settings","icon":"ui:settings","meta":"known keys"},{"label":"Windows","icon":"ui:app-window","meta":"own channels"}]}</script></div>
         </div>
       </div>
     </div>
