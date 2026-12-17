@@ -166,7 +166,7 @@ kbd { font: 500 13px/1 var(--font-mono); padding: 7px 9px; border-radius: 6px; b
 .size__bars { display: grid; gap: var(--s-4); margin-top: var(--s-5); }
 .size__bar { display: grid; gap: 10px; }
 .size__bar span { display: block; height: 28px; width: calc(var(--w) * 100%); min-width: 6px; border-radius: 4px; }
-.size__bar--rs span { background: var(--lime); box-shadow: 0 0 24px rgb(198 241 157 / .55); }
+.size__bar--rs span { background: var(--lime); }
 .size__bar--el span { background: rgb(255 255 255 / .14); }
 .size__bar b { font: 500 14px/1.3 var(--font-mono); color: var(--muted); }
 .size__bar--rs b { color: var(--ink); }
