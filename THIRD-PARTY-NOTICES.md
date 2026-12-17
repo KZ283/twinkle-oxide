@@ -7,10 +7,11 @@ part keeps its own license.
 
 | Part | Where | License |
 |---|---|---|
-| Twinkle Tray 1.17.2 by Xander Frangos: behavior, CSS, icons, images, intro video, translations | `ui/`, `src-tauri/assets/`, `src-tauri/icons/` | MIT, full text in [LICENSE](LICENSE) |
+| Twinkle Tray 1.17.2 by Xander Frangos: behavior, CSS, the sun tray icons (`mdl2`, `fluent`), translations | `ui/`, `src-tauri/assets/tray-icons/*/{mdl2,fluent}.ico` | MIT, full text in [LICENSE](LICENSE) |
+| Twinkle Oxide's own sparkle icon, logo and intro video (made by `tools/icon` and `tools/intro`) | `src-tauri/icons/`, `src-tauri/assets/tray-icons/*/icon.ico`, `ui/img/` | MIT, this project |
 | SunCalc by Vladimir Agafonkin | `ui/js/suncalc.js`, `src-tauri/src/schedule.rs` | BSD-2-Clause, full text in [LICENSE](LICENSE) |
 | studio-display-control by Justin Ridgewell (ported to Rust) | `src-tauri/src/backend/studio.rs` | MIT, full text in [LICENSE](LICENSE) |
-| Rust crates (Tauri, windows, wmi, serde and others) | `src-tauri/Cargo.lock` | MIT and/or Apache-2.0 for most; see each crate |
+| Rust crates (Tauri, windows, wmi, serde and others) | `src-tauri/Cargo.lock` | MIT, Apache-2.0, Unicode-3.0, MPL-2.0, BSD-3-Clause, Zlib; full texts in [THIRD-PARTY-RUST.md](THIRD-PARTY-RUST.md) |
 
 ## On the website (`site/`)
 

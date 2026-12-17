@@ -1,0 +1,26 @@
+# Rust dependency licenses
+
+The Twinkle Oxide app contains these Rust crates. This file is made by cargo-about from
+`src-tauri/Cargo.lock`; do not edit it by hand. The source code of every crate is on
+https://crates.io. Files under MPL-2.0 are used without change; their source is at the crate's
+page on crates.io.
+
+## Overview
+
+{{#each overview}}
+- {{{name}}}: {{count}} crate(s)
+{{/each}}
+
+{{#each licenses}}
+## {{{name}}}
+
+Used by:
+{{#each used_by}}
+- [{{crate.name}} {{crate.version}}]({{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}})
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/each}}
