@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Shape, ExtrudeGeometry, Mesh, MeshStandardMaterial,
   PlaneGeometry, CylinderGeometry, MeshBasicMaterial, BoxGeometry, ShaderMaterial, AdditiveBlending, HemisphereLight, PointLight,
-  Group, Vector3, SRGBColorSpace, BufferGeometry, Float32BufferAttribute, Points, DoubleSide,
+  Group, Vector3, Box3, SRGBColorSpace, BufferGeometry, Float32BufferAttribute, Points, DoubleSide,
 } from '../vendor/three-0.171.0/three.module.min.js';
 
 const BG = 0x0f1f10;
@@ -138,19 +138,44 @@ export function mount(host, initial = { b: 0.72, s: 0.8 }) {
     // wide stage: the monitor left of the flyout; narrow stage: the monitor centred, a little further away
     const wide = asp > 1.3;
     camera.fov = wide ? 24 : 34;
-    if (wide) {
-      // Turn the view right only as far as the stage's width allows: the monitor's left edge
-      // (x -1.7) keeps a margin of 0.5 inside the left edge of the view, at every aspect ratio.
-      const halfW = Math.tan((12 * Math.PI) / 180) * asp * 8.6;
-      const tx = Math.min(1.25, Math.max(0.05, halfW - 1.7 - 0.5));
-      camera.position.set(tx + 0.95, 1.8, 8.4);
-      target.set(tx, 1.0, 0);
-    } else {
-      camera.position.set(0.9, 1.8, 9.6);
-      target.set(0.05, 0.15, 0);
-    }
-    camera.lookAt(target);
     camera.updateProjectionMatrix();
+    if (wide) {
+      // Start from the view that puts the monitor left of the flyout, then turn it left in small
+      // steps until the whole monitor is inside the view with a margin (measured, not estimated).
+      let tx = 1.25;
+      for (;;) {
+        place(tx + 0.95, 1.8, 8.4, tx, 1.0);
+        const r = screenBox();
+        if ((r.min > -0.84 && r.max < 0.84) || tx <= 0.05) break;
+        tx = Math.max(0.05, tx - 0.05);
+      }
+    } else {
+      // Centred; move back in small steps if the monitor would touch the sides of the view.
+      let z = 9.6;
+      for (;;) {
+        place(0.9, 1.8, z, 0.05, 0.15);
+        const r = screenBox();
+        if ((r.min > -0.9 && r.max < 0.9) || z >= 30) break;
+        z += 0.4;
+      }
+    }
+  }
+  function place(cx, cy, cz, tx, ty) {
+    camera.position.set(cx, cy, cz);
+    target.set(tx, ty, 0);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
+  // The left and right edges of the monitor and its foot on screen, from -1 (left edge of the view) to 1.
+  const box = new Box3(), corner = new Vector3();
+  function screenBox() {
+    box.setFromObject(mon).union(new Box3().setFromObject(foot));
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+      min = Math.min(min, corner.x); max = Math.max(max, corner.x);
+    }
+    return { min, max };
   }
   function draw() {
     raf = 0; if (dead) return;

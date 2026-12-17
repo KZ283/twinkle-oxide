@@ -46,7 +46,7 @@ if (stage && frame && glHost && form) {
     try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
   })();
 
-  const load = () => import('./monitor3d.js').then(m => {
+  const load = () => import('./monitor3d.js?v=3').then(m => {
     gl = m.mount(glHost, entering ? { b: 0.04, s: level.s } : level);
     frame.classList.add('is-gl');
     const still = frame.querySelector('.mon-css');
