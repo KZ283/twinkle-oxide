@@ -284,7 +284,19 @@ pub fn pre_start() {
         return;
     }
     let Some(pipe) = open_pipe() else { return }; // The first instance ignores the flags.
-    let text = second_start_output(&args, || pipe_request(pipe, br#"{"type":"list"}"#));
+    let text = second_start_output(&args, || {
+        if args.use_udp {
+            // `--UDP`: ask the UDP server with the port and key from the settings file.
+            let s: Value = std::fs::read_to_string(crate::settings::settings_path())
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or(Value::Null);
+            let port = s["udpPortActive"].as_u64().and_then(|p| u16::try_from(p).ok())?;
+            crate::udp::send_command(port, s["udpKey"].as_str()?, "list")
+        } else {
+            pipe_request(pipe, br#"{"type":"list"}"#)
+        }
+    });
     unsafe {
         let _ = CloseHandle(pipe);
         // A GUI process has no console. Use the console of the shell that started it.
@@ -418,7 +430,7 @@ fn determine_vcp(vcp: &str) -> Option<u32> {
 }
 
 /// `handleClientMessage()` for the pipe. The answer is the text the original sends.
-fn handle_client_message(a: &App, message: &str) -> String {
+pub(crate) fn handle_client_message(a: &App, message: &str) -> String {
     let result = (|| -> Option<Value> {
         let data: Value = serde_json::from_str(message).ok()?;
         let kind = data.get("type")?.as_str()?;
@@ -476,6 +488,10 @@ fn handle_client_message(a: &App, message: &str) -> String {
     })();
     match result {
         Some(Value::String(t)) => t,
+        // JavaScript prints 40.0 as 40.
+        Some(Value::Number(n)) if n.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() < 1e15) => {
+            format!("{}", n.as_f64().unwrap_or(0.0) as i64)
+        }
         Some(v) => v.to_string(),
         None => "undefined".into(),
     }

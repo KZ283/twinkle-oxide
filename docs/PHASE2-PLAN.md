@@ -1,6 +1,6 @@
 # Phase 2 plan: the rest of the port
 
-Status on 2026-12-16: steps 1 to 9 are done. Step 10 waits for a decision. This file lists the
+Status on 2026-12-17: all steps are done. This file lists the
 work in the order it was done. Each step ended with a test and a commit.
 
 Rules for every step:
@@ -97,12 +97,12 @@ Many later steps use these events.
   plugin.
 - Security: parse into a typed struct, check every range, refuse unknown flags.
 
-## 10. To decide with the user
+## 10. Apple Studio Display and UDP server (the user chose both)
 
-- Apple Studio Display (USB HID). Only if someone can test it.
-- UDP server: it lets other devices control the brightness. It is off by default in the original.
-  If we add it: localhost only by default, the key required, and the settings keys stay protected
-  from the web views.
+- Apple Studio Display (USB HID), with the Windows HID API in place of libusb. Not tested on a
+  real display yet.
+- UDP server: off by default, localhost only by default, the key required, and only the settings
+  window can switch it on.
 
 ## Finish
 

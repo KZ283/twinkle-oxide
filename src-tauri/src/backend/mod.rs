@@ -3,6 +3,7 @@
 
 pub mod ddc;
 pub mod displayconfig;
+pub mod studio;
 pub mod wmi_mon;
 
 use std::collections::HashMap;
@@ -119,6 +120,8 @@ struct Worker {
     wmi: Option<Wmi>,
     wmi_failed: bool,
     win32_failed: bool,
+    /// `monitorsAppleStudio`: the Studio Displays of the last listing, by monitor key.
+    studio: HashMap<String, studio::StudioDisplay>,
 }
 
 impl Worker {
@@ -138,6 +141,7 @@ impl Worker {
             wmi: None,
             wmi_failed: false,
             win32_failed: false,
+            studio: HashMap::new(),
         }
     }
 
@@ -358,6 +362,12 @@ impl Worker {
             // WMI
             self.apply_wmi_brightness(&mut monitors);
 
+            // Apple Studio displays. A partial refresh reads only the displays that the last full
+            // refresh found, so a PC without one does no device scan here.
+            if !self.studio.is_empty() {
+                self.get_studio_displays(&mut monitors);
+            }
+
             // HDR
             if !self.setting_bool("disableHDR") {
                 get_hdr_displays(&mut monitors);
@@ -425,6 +435,9 @@ impl Worker {
             }
         }
 
+        // List Apple Studio displays
+        self.get_studio_displays(&mut found);
+
         // DDC/CI brightness + features
         let method = self.determine_ddcci_method();
         let features_list = self.get_features_ddc(&method);
@@ -490,6 +503,32 @@ impl Worker {
             m["num"] = json!(idx);
         }
         found
+    }
+
+    /// `getStudioDisplay()`: add each Apple Studio Display with its brightness.
+    fn get_studio_displays(&mut self, monitors: &mut Monitors) {
+        if self.setting_bool("disableAppleStudio") {
+            self.studio.clear();
+            return;
+        }
+        self.studio.clear();
+        for (count, d) in studio::list().into_iter().enumerate() {
+            let hwid = [r"\\?\DISPLAY".to_string(), "APPAE3A".to_string(), format!("APLSTD-{}-NUM{}", d.serial, count)];
+            let mut info = json!({
+                "name": "Apple Studio Display",
+                "type": "studio-display",
+                "key": hwid[2],
+                // The original adds the prefix again, so the id starts with two of them.
+                "id": format!(r"\\?\{}#{}#{}", hwid[0], hwid[1], hwid[2]),
+                "hwid": hwid,
+                "serial": d.serial,
+            });
+            if let Some(b) = studio::get_brightness(&d) {
+                info["brightness"] = json!(b);
+            }
+            update_display(monitors, &hwid[2], info);
+            self.studio.insert(hwid[2].clone(), d);
+        }
     }
 
     /// `getFeaturesDDC()`
@@ -697,6 +736,22 @@ impl Worker {
     fn set_brightness(&mut self, brightness: f64, id: Option<&str>) {
         match id {
             Some(id) => {
+                // Apple Studio displays: the brightness goes over USB HID, not DDC/CI.
+                let studio_key = self.monitors.as_ref().and_then(|ms| {
+                    ms.iter()
+                        .find(|(_, m)| m["type"] == "studio-display" && m["id"].as_str().is_some_and(|i| i.contains(id)))
+                        .map(|(k, _)| k.clone())
+                });
+                if let Some(key) = studio_key {
+                    if let Some(d) = self.studio.get(&key) {
+                        studio::set_brightness(d, brightness.clamp(0.0, 100.0));
+                    }
+                    if let Some(mm) = self.monitors.as_mut().and_then(|ms| ms.get_mut(&key)) {
+                        mm["brightness"] = json!(brightness);
+                        mm["brightnessRaw"] = json!(brightness as i64);
+                    }
+                    return;
+                }
                 self.ensure_ddc();
                 let disable_hl = self.setting_bool("disableHighLevel");
                 let Some(key) = self.monitors.as_ref().and_then(|ms| {
