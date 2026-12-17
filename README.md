@@ -46,7 +46,7 @@ only when you switch on the UDP server.
 
 ## Install
 
-Download `Twinkle Oxide_1.0.0_x64-setup.exe` from the
+Download `Twinkle-Oxide-1.0.0-x64-setup.exe` from the
 [latest release](https://github.com/KZ283/twinkle-oxide/releases/latest) and run it. It installs for
 the current user, with no admin rights. Each release lists the SHA-256 checksum of the installer. The exe is not signed, so Windows SmartScreen can show
 "Windows protected your PC": select "More info", then "Run anyway". Uninstall from Windows
@@ -71,6 +71,17 @@ cargo build --release
 The exe is `src-tauri\target\release\twinkle-oxide.exe`. For the NSIS installer, install the
 Tauri CLI once (`cargo install tauri-cli --version "^2"`), then run `cargo tauri build` in
 `src-tauri`. The installer is in `src-tauri\target\release\bundle\nsis`.
+
+For a public release, build with your user folder removed from the paths that the compiler stores
+in the exe, then check the exe:
+
+```powershell
+$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE\.cargo\registry\src=crates --remap-path-prefix=$env:USERPROFILE\.cargo\git\checkouts=crates-git --remap-path-prefix=$env:USERPROFILE\.rustup=rustup"
+cargo tauri build
+Select-String -Path target\release\twinkle-oxide.exe -Pattern $env:USERPROFILE -SimpleMatch -Quiet
+```
+
+The last command must print `False`.
 
 After a dependency change, make the Rust license notices again: install cargo-about once
 (`cargo install cargo-about --locked --features cli`), then run
