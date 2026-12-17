@@ -50,6 +50,12 @@ Do this step only after a change to `js/monitor3d.src.js`. The bundle keeps only
 npx esbuild@0.24.2 site/js/monitor3d.src.js --bundle --minify --format=esm --target=es2020 --legal-comments=eof --outfile=site/js/monitor3d.js
 ```
 
+## Version tags
+
+GitHub Pages lets browsers keep files for 10 minutes. The 3D script loads late, so a hard reload does not always fetch it again.
+When you change `js/hero.js`, `js/monitor3d.js` or `css/site.css`, raise the `?v=` number on their URLs:
+in `index.html` (`css/site.css?v=`, `js/hero.js?v=`) and in `js/hero.js` (`./monitor3d.js?v=`).
+
 ## Security
 
 - The page has a strict Content Security Policy in a `<meta http-equiv>` tag: `default-src 'none'`, and scripts, styles, fonts and images from the site only. There is no inline script, no inline `style` attribute and no inline event handler.
