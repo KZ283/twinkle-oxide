@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    twinkle_tray_rs::run();
+    twinkle_oxide::run();
 }

@@ -25,7 +25,7 @@ use crate::app::{app as get_app, App};
 use crate::util::truthy;
 
 /// Apps that never go into the window history.
-const IGNORE_APPS: &[&str] = &["twinkletray.exe", "twinkle-tray-rs.exe", "explorer.exe", "electron.exe"];
+const IGNORE_APPS: &[&str] = &["twinkletray.exe", "twinkle-tray-rs.exe", "twinkle-oxide.exe", "explorer.exe", "electron.exe"];
 const HISTORY_LEN: usize = 8;
 
 /// `currentProfile`

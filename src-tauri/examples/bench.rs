@@ -9,7 +9,7 @@
 use serde_json::{json, Map, Value};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use twinkle_tray_rs::backend::{ddc::parse_capabilities_string, Cmd, MonitorThread};
+use twinkle_oxide::backend::{ddc::parse_capabilities_string, Cmd, MonitorThread};
 
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0

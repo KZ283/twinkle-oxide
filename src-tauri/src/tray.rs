@@ -49,7 +49,7 @@ pub fn create_tray(app: &App) -> tauri::Result<()> {
     *SHOWN_ICON.lock() = None;
     let menu = build_menu(app)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Twinkle Tray")
+        .tooltip("Twinkle Oxide")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|_handle, event| on_menu_event(event.id().as_ref()))
@@ -186,6 +186,6 @@ pub fn set_tray_percent(app: &App) {
     });
     if n > 0 {
         let avg = (sum / n as f64).floor() as i64;
-        let _ = tray.set_tooltip(Some(format!("Twinkle Tray ({avg}%)")));
+        let _ = tray.set_tooltip(Some(format!("Twinkle Oxide ({avg}%)")));
     }
 }

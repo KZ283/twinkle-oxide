@@ -33,7 +33,7 @@ use crate::app::{app as get_app, App};
 use crate::backend::{parse_int_js, Cmd};
 use crate::util::{hwid_str, min_max};
 
-const PIPE_NAME: PCWSTR = w!(r"\\.\pipe\twinkle-tray-rs\cmds");
+const PIPE_NAME: PCWSTR = w!(r"\\.\pipe\twinkle-oxide\cmds");
 /// Only SYSTEM and the owner (the user who started the app) may open the pipe.
 const PIPE_SDDL: PCWSTR = w!("D:P(A;;GA;;;SY)(A;;GA;;;OW)");
 const MAX_PIPE_INSTANCES: u32 = 4;

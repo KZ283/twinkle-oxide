@@ -286,7 +286,7 @@
               </div>
               <div class="ui-term__screen" data-term-screen>
                 <div class="ui-term__track" data-term-track>
-                  <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">&gt;</span><span class="ui-term__typed" data-term-cmd>twinkle-tray-rs --All --Set=40</span></div>
+                  <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">&gt;</span><span class="ui-term__typed" data-term-cmd>twinkle-oxide --All --Set=40</span></div>
                   <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar"><i></i></span><span class="ui-term__count" data-term-count>3 of 3 displays</span></div>
                   <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Display 1 · DDC/CI</span><span class="ui-term__n">72 → 40</span><span class="ui-term__t">140ms</span></div>
                   <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Display 2 · DDC/CI</span><span class="ui-term__n">65 → 40</span><span class="ui-term__t">138ms</span></div>
@@ -348,7 +348,7 @@
       </div>
       <div class="grid grid--top fill">
         <ul class="rows span-5">
-          <li><span class="rows__name">Strict CSP, no network</span><p>Scripts from the app only, frozen prototypes. No analytics and no update check.</p></li>
+          <li><span class="rows__name">Strict CSP, no analytics</span><p>Scripts from the app only, frozen prototypes. The update check reads the release list over HTTPS and never downloads or runs a file.</p></li>
           <li><span class="rows__name">One IPC command</span><p>Checked in Rust: levels 0–100, messages up to 256 KB. Values from the settings file are clamped.</p></li>
           <li><span class="rows__name">Own channels only</span><p>Each window uses only its own channels. Only the settings window gets the UDP key.</p></li>
           <li><span class="rows__name">UDP with a key</span><p>Off and on 127.0.0.1 by default, no answer to a wrong key. The remote option shows a warning.</p></li>
@@ -377,7 +377,7 @@
         <div class="faq faq--cols">
         <div class="faq__item"><h3>Is this the official Twinkle Tray?</h3><p>No. Twinkle Oxide is an unofficial port of <a href="https://github.com/xanderfrangos/twinkle-tray" rel="noopener noreferrer">Twinkle Tray</a> by Xander Frangos, MIT licensed.</p></div>
         <div class="faq__item"><h3>Do my Twinkle Tray settings carry over?</h3><p>Yes. On the first start, the port imports the settings and known displays of the original.</p></div>
-        <div class="faq__item"><h3>What did the Rust port leave out?</h3><p>Analytics, the update check and the “Get coordinates” button. Type the coordinates in.</p></div>
+        <div class="faq__item"><h3>What did the Rust port leave out?</h3><p>Analytics, the automatic update install and the “Get coordinates” button. The update check only tells you about a new version.</p></div>
         </div>
       </div>
       <div class="faq faq--cols faq--rest">
@@ -385,6 +385,7 @@
         <div class="faq__item"><h3>Does the app look like Twinkle Tray?</h3><p>Yes. It keeps the original CSS, icons and translations, with the mica background.</p></div>
         <div class="faq__item"><h3>Where do the Rust speed figures come from?</h3><p>From the bench folder of the repository, with both harnesses and the raw results.</p></div>
         <div class="faq__item"><h3>What does the app need to run?</h3><p>Windows with WebView2, which is part of Windows 11.</p></div>
+        <div class="faq__item"><h3>Why does Windows warn about the installer?</h3><p>The installer is not signed. SmartScreen can show “Windows protected your PC”: select “More info”, then “Run anyway”.</p></div>
       </div>
     </div>
   </section>

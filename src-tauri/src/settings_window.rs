@@ -41,7 +41,7 @@ pub fn open(app: &App) {
         })
         .unwrap_or((1920.0, 1080.0));
     let built = WebviewWindowBuilder::new(&app.handle, SETTINGS_LABEL, WebviewUrl::App("settings.html".into()))
-        .title("Twinkle Tray Settings")
+        .title("Twinkle Oxide Settings")
         .inner_size(if w >= 1200.0 { 1024.0 } else { 600.0 }, if h >= 768.0 { 720.0 } else { 500.0 })
         .min_inner_size(600.0, 450.0)
         .decorations(false)

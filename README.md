@@ -1,8 +1,9 @@
-# Twinkle Tray (Rust)
+# Twinkle Oxide
 
-A Rust and Tauri port of [Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray) v1.17.2.
-The original is by Xander Frangos and is MIT licensed. This port keeps its behavior, settings
-format, IPC channel names, CSS and translations.
+Twinkle Oxide is an unofficial Rust and Tauri port of
+[Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray) v1.17.2. It is not the official
+Twinkle Tray. The original is by Xander Frangos and is MIT licensed. This port keeps its behavior,
+settings format, IPC channel names, CSS and translations. Version 1.0.0.
 
 ## Status: phase 2 done
 
@@ -15,9 +16,14 @@ Done:
   DDC/CI features (contrast, volume, inputs, custom VCP codes, power), SDR slider for HDR displays,
   mica background.
 - Monitor backend: DDC/CI (dxva2), WMI (laptop panels), HDR SDR white level (DisplayConfig).
-- Settings in `%APPDATA%\twinkle-tray-rs`. On the first start, the app imports the settings and
+- Settings in `%APPDATA%\twinkle-oxide`. A folder from before the rename (`twinkle-tray-rs`)
+  moves there on the first start. On the very first start, the app imports the settings and
   known displays of the original app.
-- Open at login (release builds only, Run key value "Twinkle Tray (Rust)").
+- Open at login (release builds only, Run key value "Twinkle Oxide"; the value of the old name
+  "Twinkle Tray (Rust)" is removed).
+- Update check: the app asks GitHub for the releases of this repository, at most once each day
+  and only when "Automatically check for new versions" is on. It never downloads or runs a file:
+  "Open" shows the release page in the browser.
 - Settings window: all seven pages of the original (General, Monitor Settings, DDC/CI Features,
   Time Adjustments, Hotkeys & Shortcuts, Updates, Debug) with the original CSS, the custom title
   bar and the mica background. The window exists only while it is open.
@@ -33,9 +39,18 @@ Done:
   Display yet. The unit tests check the report format against the original module.
 - The UDP command server (Debug page, off by default).
 
-Left out on purpose: analytics, the update check and download, and the "Get coordinates" button
-(it asked a web service for the location; type the coordinates in). The port makes no outgoing
-network requests. It listens on the network only when you switch on the UDP server.
+Left out on purpose: analytics, the automatic download and install of updates, and the "Get
+coordinates" button (it asked a web service for the location; type the coordinates in). The only
+outgoing network request is the update check to `api.github.com`. The app listens on the network
+only when you switch on the UDP server.
+
+## Install
+
+Build the installer (see below) and run `Twinkle Oxide_1.0.0_x64-setup.exe`. It installs for the
+current user, with no admin rights. The exe is not signed, so Windows SmartScreen can show
+"Windows protected your PC": select "More info", then "Run anyway". Uninstall from Windows
+Settings > Apps. The uninstaller removes the app, its shortcuts, its startup entry and its
+WebView2 cache. It keeps the settings in `%APPDATA%\twinkle-oxide`, as the original does.
 
 ## Build
 
@@ -45,6 +60,10 @@ Requirements: Rust (MSVC toolchain), the MSVC build tools and WebView2.
 cd src-tauri
 cargo build --release
 ```
+
+The exe is `src-tauri\target\release\twinkle-oxide.exe`. For the NSIS installer, install the
+Tauri CLI once (`cargo install tauri-cli --version "^2"`), then run `cargo tauri build` in
+`src-tauri`. The installer is in `src-tauri\target\release\bundle\nsis`.
 
 The UI files in `ui/` are embedded at compile time. After a UI change, touch `src-tauri/src/lib.rs`
 before you build.
@@ -80,14 +99,18 @@ loses focus.
 - The settings window builds all text from data with DOM text nodes, never with `innerHTML`.
 - The power command goes only to a display that the app knows.
 - Command-line values are parsed into a typed struct with ranges. The command pipe
-  (`\\.\pipe\twinkle-tray-rs\cmds`) refuses remote clients, only the owner and SYSTEM can open
+  (`\\.\pipe\twinkle-oxide\cmds`) refuses remote clients, only the owner and SYSTEM can open
   it, and its client does not let the server act as the user. Pipe names are shared by all users
   of the PC, so the client checks that the pipe server runs as the same user before it sends a
   request. `--UDP` sends the UDP key only when the UDP server is on.
 - The Notepad command uses the full path of `notepad.exe`, so no file in the current folder can
   take its place.
 - The intro window may send only its four channels.
-- No shell commands are built from strings. URLs that the app opens are constants.
+- No shell commands are built from strings. URLs that the app opens are constants, or the
+  release page URL that the update check accepted.
+- The update check uses HTTPS with TLS 1.2 or newer to one fixed host, reads at most 1 MB, and
+  keeps only the version tag, the release notes as plain text, and a release page URL of this
+  repository. The web views cannot give it a URL. It never downloads or runs a file.
 - Settings files are written atomically. A damaged settings file is kept as `settings.json.bak`.
 
 ## Performance

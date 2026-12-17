@@ -13,17 +13,48 @@ use serde_json::{json, Map, Value};
 use crate::util::{get_version_value, new_uuid};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The settings file keeps the format of the original 1.17.2. Its upgrade code compares
+/// `settingsVer` with the original's versions, so this is not the app version.
+pub const SETTINGS_FORMAT_VERSION: &str = "1.17.2";
 pub const APP_BUILD: &str = "rust";
 
 /// Data folder of this app. The original app uses %APPDATA%\twinkle-tray.
 pub fn config_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("twinkle-tray-rs")
+    appdata().join("twinkle-oxide")
+}
+
+fn appdata() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// The data folder before the rename to Twinkle Oxide.
+fn old_config_dir() -> PathBuf {
+    appdata().join("twinkle-tray-rs")
+}
+
+/// Move the files of the old data folder (before the rename) into the new folder, once.
+/// Only plain files move; a link is not followed. The old folder goes when it is empty.
+fn migrate_old_config_dir(new_dir: &std::path::Path) {
+    let old = old_config_dir();
+    if new_dir.join("settings.json").exists() || !old.join("settings.json").exists() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(&old) else { return };
+    for e in entries.flatten() {
+        let is_file = e.file_type().map(|t| t.is_file()).unwrap_or(false);
+        if !is_file {
+            continue;
+        }
+        let to = new_dir.join(e.file_name());
+        if fs::rename(e.path(), &to).is_err() && fs::copy(e.path(), &to).is_ok() {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+    let _ = fs::remove_dir(&old);
 }
 
 fn original_config_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("twinkle-tray")
+    appdata().join("twinkle-tray")
 }
 
 pub fn settings_path() -> PathBuf {
@@ -66,7 +97,7 @@ pub fn windows_build() -> u32 {
 pub fn default_settings() -> Value {
     json!({
         "isDev": cfg!(debug_assertions),
-        "settingsVer": format!("v{}", APP_VERSION),
+        "settingsVer": format!("v{}", SETTINGS_FORMAT_VERSION),
         "settingsBuild": APP_BUILD,
         "userClosedIntro": false,
         "theme": "default",
@@ -172,6 +203,7 @@ impl Settings {
     pub fn load() -> Self {
         let dir = config_dir();
         let _ = fs::create_dir_all(&dir);
+        migrate_old_config_dir(&dir);
 
         // First run: import the settings of the original app, if it is installed.
         if !settings_path().exists() {
@@ -248,7 +280,7 @@ impl Settings {
             let mut guard = self.value.lock();
             let v = Arc::make_mut(&mut guard);
             merge(v, new_settings);
-            v["settingsVer"] = json!(format!("v{}", APP_VERSION));
+            v["settingsVer"] = json!(format!("v{}", SETTINGS_FORMAT_VERSION));
             v["settingsBuild"] = json!(APP_BUILD);
         }
         if !self.write_pending.swap(true, Ordering::SeqCst) {
