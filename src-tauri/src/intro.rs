@@ -20,7 +20,7 @@ pub fn open(app: &App) {
         return;
     }
     let _ = WebviewWindowBuilder::new(&app.handle, INTRO_LABEL, WebviewUrl::App("intro.html".into()))
-        .title("Twinkle Tray")
+        .title("Twinkle Oxide")
         .inner_size(500.0, 650.0)
         .decorations(false)
         .transparent(true)

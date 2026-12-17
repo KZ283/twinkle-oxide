@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Twinkle Tray",
-  "version": "1.17.2",
-  "identifier": "com.twinkletray.rs",
+  "productName": "Twinkle Oxide",
+  "version": "1.0.0",
+  "identifier": "com.twinkleoxide.app",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "panel",
-        "title": "Twinkle Tray Flyout",
+        "title": "Twinkle Oxide Flyout",
         "url": "panel.html",
         "width": 380,
         "height": 500,
@@ -49,6 +49,17 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "icon": ["icons/icon.ico"]
+    "icon": ["icons/icon.ico"],
+    "publisher": "Twinkle Oxide contributors",
+    "copyright": "Copyright (c) 2019 Xander Frangos (Twinkle Tray); Twinkle Oxide contributors. MIT License.",
+    "shortDescription": "Monitor brightness from the system tray",
+    "longDescription": "Twinkle Oxide is an unofficial Rust port of Twinkle Tray. It controls the brightness of external monitors over DDC/CI and of laptop panels over WMI.",
+    "licenseFile": "../LICENSE",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
   }
 }

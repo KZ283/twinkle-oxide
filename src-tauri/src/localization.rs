@@ -21,7 +21,19 @@ fn read_lang(app: &App, id: &str) -> Option<Value> {
         return None;
     }
     let asset = app.handle.asset_resolver().get(format!("localization/{id}.json"))?;
-    serde_json::from_slice(&asset.bytes).ok()
+    let mut v: Value = serde_json::from_slice(&asset.bytes).ok()?;
+    rename_product(&mut v);
+    Some(v)
+}
+
+/// The translations name the original app. This port shows its own name.
+fn rename_product(v: &mut Value) {
+    match v {
+        Value::String(s) if s.contains("Twinkle Tray") => *s = s.replace("Twinkle Tray", "Twinkle Oxide"),
+        Value::Object(m) => m.values_mut().for_each(rename_product),
+        Value::Array(a) => a.iter_mut().for_each(rename_product),
+        _ => {}
+    }
 }
 
 /// The user's language, as `app.getLocale()` gives it ("en-US").

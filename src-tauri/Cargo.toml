@@ -1,8 +1,8 @@
 [package]
-name = "twinkle-tray-rs"
-version = "1.17.2"
-description = "Twinkle Tray, recreated in Rust. Manage the brightness of monitors from your system tray."
-authors = ["Twinkle Tray authors (original), Rust port"]
+name = "twinkle-oxide"
+version = "1.0.0"
+description = "Twinkle Oxide: an unofficial Rust port of Twinkle Tray. Manage the brightness of monitors from your system tray."
+authors = ["Xander Frangos (original Twinkle Tray)", "Twinkle Oxide contributors"]
 license = "MIT"
 edition = "2021"
 

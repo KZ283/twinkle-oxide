@@ -941,7 +941,7 @@ impl App {
             }
         }
         let report = json!({
-            "app": format!("Twinkle Tray (Rust) {}", env!("CARGO_PKG_VERSION")),
+            "app": format!("Twinkle Oxide {}", env!("CARGO_PKG_VERSION")),
             "monitors": self.monitors.lock().clone(),
             "settings": settings,
         });

@@ -7,7 +7,9 @@ use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY
 use crate::util::wide;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "Twinkle Tray (Rust)";
+const VALUE_NAME: &str = "Twinkle Oxide";
+/// The value name before the rename. It is removed, so the app does not start twice.
+const OLD_VALUE_NAME: &str = "Twinkle Tray (Rust)";
 
 pub fn update_startup_option(open_at_login: bool) {
     // Debug builds run from target\debug: do not register them.
@@ -20,9 +22,17 @@ pub fn update_startup_option(open_at_login: bool) {
     if *last == Some(open_at_login) {
         return;
     }
+    let first_call = last.is_none();
     *last = Some(open_at_login);
     let key = wide(RUN_KEY);
     let name = wide(VALUE_NAME);
+    if first_call {
+        // First call after start: remove the value of the old name (before the rename).
+        let old = wide(OLD_VALUE_NAME);
+        unsafe {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(old.as_ptr()));
+        }
+    }
     unsafe {
         if open_at_login {
             let Ok(exe) = std::env::current_exe() else { return };

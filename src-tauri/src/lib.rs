@@ -76,7 +76,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Twinkle Tray")
+        .expect("error while building Twinkle Oxide")
         .run(|_handle, event| {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 // Keep the tray app alive when the last window closes.
