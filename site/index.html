@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Twinkle Oxide: monitor brightness for Windows, ported to Rust</title>
+<meta name="description" content="An unofficial Rust and Tauri 2 port of Twinkle Tray 1.17.2. It sets external monitors over DDC/CI and laptop panels over WMI from one 7.0 MB exe.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Twinkle Oxide: monitor brightness for Windows, ported to Rust">
+<meta property="og:description" content="An unofficial Rust and Tauri 2 port of Twinkle Tray 1.17.2, in one 7.0 MB exe.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f1f10">
+<!-- <link rel="canonical" href="https://[the project's domain]/"> : no domain yet -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400..700&family=Funnel+Sans:wght@400..600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #0f1f10; --p-surface: #162a17; --p-ink: #ffffff; --p-muted: #9aa39a;
+  --p-accent: #c6f19d; --p-accent-ink: #0f1f10; --p-action: #c6f19d; --p-action-ink: #0f1f10;
+  --p-inv-bg: #ffffff; --p-inv-surface: #ecedec; --p-inv-ink: #0f1f10; --p-inv-muted: #606c60;
+  --p-inv-accent: #0f1f10; --p-inv-accent-ink: #ffffff; --p-inv-action: #0f1f10; --p-inv-action-ink: #ffffff;
+  --font-display: "Funnel Display", system-ui, sans-serif;
+  --font-text: "Funnel Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 400;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+  --ly-scale: 0.98;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
+<link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
+<script>document.documentElement.classList.add('sc-js');setTimeout(()=>document.documentElement.classList.add('sc-safe'),2500)</script>
+<link rel="stylesheet" href="assets/scenes/scenes.css">
+<link rel="stylesheet" href="assets/scenes/powers-of-ten-pullback/scene.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<!-- type: software (site-kind software)
+     deal: hero product (the 3D monitor on the stage, beside the flyout), nav nav-centre, close close-type,
+     footer footer-statement, rhythm space, buttons arrow, mark arc, ground sand, palette forest-pale-lime,
+     type funnel. The dark green ground and the lime accent answer the trade: a monitor's phosphor glow
+     and the green of copper oxide, on a developer tool.
+     effect: big scene powers-of-ten-pullback (#settings). The hero's 3D monitor is the product's picture.
+     moments: liquid-type (#size, statement), counter-rolls (#speed, the measured figures). -->
+
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>Twinkle Oxide</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#features">Features <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">In the tray</p>
+              <a href="#features">Overlay and hotkeys<span>Over borderless fullscreen apps</span></a>
+              <a href="#features">Time adjustments<span>Fixed times or sun times</span></a>
+              <a href="#features">Idle dimming<span>Dims when you step away</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">From outside</p>
+              <a href="#control">Command line<span>The original's arguments, typed</span></a>
+              <a href="#control">UDP server<span>Off by default, with a key</span></a>
+              <a href="#settings">Settings window<span>All seven pages</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#displays">Displays</a></div>
+      <div class="nav__item"><a class="nav__link" href="#speed">Speed</a></div>
+      <div class="nav__item"><a class="nav__link" href="#security">Security</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="#speed">Compare the speed</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- HERO (product): the head row, then the stage: a 3D monitor (three.js, js/monitor3d.js) whose
+       backlight follows the flyout's sliders. The CSS monitor under it is the still for no WebGL. -->
+  <section class="hero hero--product" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text hero__in">
+      <div class="hero__head">
+        <div>
+          <h1 id="hero-h">Monitor brightness for Windows, in Rust</h1>
+          <p class="hero__lead">Twinkle Oxide is an unofficial port of Twinkle Tray 1.17.2 to Rust and Tauri 2. One 7.0 MB exe sets your monitors over DDC/CI and your laptop panel over WMI.</p>
+        </div>
+        <div class="btn-row"><a class="btn btn--primary" href="#speed">Compare the speed<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#features">See the features</a></div>
+      </div>
+      <div class="hero__stage" id="stage" style="--b: .72; --sdr: .8">
+        <div class="frame mon-stage" data-product="monitor" data-product-place="stage" role="img" aria-label="A wide desktop monitor on a stand, its screen and the desk lit by its backlight. The flyout beside it sets the level.">
+          <div class="mon-css frame__fx" aria-hidden="true">
+            <div class="mon-css__halo"></div>
+            <div class="mon-css__body"><div class="mon-css__screen"></div></div>
+            <div class="mon-css__neck"></div><div class="mon-css__foot"></div>
+            <div class="mon-css__pool"></div>
+          </div>
+          <div class="mon-gl frame__fx" data-gl aria-hidden="true"></div>
+        </div>
+        <form class="flyout" aria-label="Brightness flyout">
+          <div class="flyout__head"><span class="flyout__title">Adjust brightness</span><span class="flyout__icons" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg></span></div>
+          <div class="flyout__row">
+            <div class="flyout__name"><svg class="flyout__ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M6 14h4M8 11v3"/></svg><label for="fly-b">Display 1</label><span class="flyout__tag">DDC/CI</span></div>
+            <div class="flyout__ctl"><input id="fly-b" type="range" min="0" max="100" value="72" aria-describedby="fly-b-v"><output id="fly-b-v" for="fly-b">72</output></div>
+          </div>
+          <div class="flyout__row">
+            <div class="flyout__name"><svg class="flyout__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5h12M4 12.5V5.2l4-2.7 4 2.7v7.3"/><path d="M6.5 12.5V9h3v3.5"/></svg><label for="fly-s">SDR level</label><span class="flyout__tag">HDR</span></div>
+            <div class="flyout__ctl"><input id="fly-s" type="range" min="0" max="100" value="80" aria-describedby="fly-s-v"><output id="fly-s-v" for="fly-s">80</output></div>
+          </div>
+        </form>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- BIG SCENE powers-of-ten-pullback: the settings window at its true size, pulled back onto a screen -->
+  <section class="sc" id="settings" data-big-scene="powers-of-ten-pullback" data-big-scene-opts='{"hold": 1}' style="--h: 1" aria-labelledby="pb-h">
+    <div class="sc__stage">
+      <div class="pb__ground" aria-hidden="true"></div>
+      <div class="pb__copy">
+        <p class="t-label">Settings window</p>
+        <h2 id="pb-h">Seven settings pages, ported to Rust one to one</h2>
+        <p>General, Monitor Settings, DDC/CI Features, Time Adjustments, Hotkeys, Updates and Debug keep the original layout. The window exists only while it is open.</p>
+        <div class="btn-row"><a class="btn btn--secondary" href="#features">See what it runs</a></div>
+      </div>
+      <div class="pb__device"><div class="pb__screen">
+        <div class="setw" data-ui role="img" aria-label="The Time Adjustments page of the settings window: sun times on, three times of day with their levels, and the day's brightness curve">
+          <div class="setw__bar"><span class="setw__mark" aria-hidden="true"></span><b>Settings</b><span class="setw__win" aria-hidden="true"><i></i><i></i><i></i></span></div>
+          <div class="setw__body">
+            <div class="setw__side">
+              <span>General</span><span>Monitor Settings</span><span>DDC/CI Features</span><span class="is-on">Time Adjustments</span><span>Hotkeys &amp; Shortcuts</span><span>Updates</span><span>Debug</span>
+            </div>
+            <div class="setw__main">
+              <div class="setw__head"><p class="setw__title">Time adjustments</p><span class="setw__toggle is-on">Use sun times</span></div>
+              <svg class="setw__curve" viewBox="0 0 480 120" preserveAspectRatio="none" aria-hidden="true">
+                <path class="setw__grid" d="M0 30H480M0 60H480M0 90H480"/>
+                <path class="setw__fill" d="M0 102 L80 102 C110 102 120 30 150 30 L330 30 C360 30 370 78 400 78 L430 78 C440 78 445 102 455 102 L480 102 V120 H0Z"/>
+                <path class="setw__line" d="M0 102 L80 102 C110 102 120 30 150 30 L330 30 C360 30 370 78 400 78 L430 78 C440 78 445 102 455 102 L480 102"/>
+              </svg>
+              <div class="setw__rows">
+                <div class="setw__row"><span class="setw__when">Sunrise</span><span class="setw__off">+ 0:30</span><span class="setw__lvl"><i style="--v:.8"></i>80%</span></div>
+                <div class="setw__row"><span class="setw__when">Sunset</span><span class="setw__off">− 0:15</span><span class="setw__lvl"><i style="--v:.45"></i>45%</span></div>
+                <div class="setw__row"><span class="setw__when">22:30</span><span class="setw__off">Fixed</span><span class="setw__lvl"><i style="--v:.2"></i>20%</span></div>
+              </div>
+              <div class="setw__fields"><span>Latitude</span><span>Longitude</span><span>Animate the change</span></div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- FEATURES: 2x2 open cards in two screens; each panel holds a small, still picture of the feature -->
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">Four jobs the app runs from the tray. <span class="muted">No feature polls in the background.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6">
+            <h3>Brightness overlay on a hotkey</h3>
+            <p>The level shows over windowed and borderless fullscreen apps. No window can show over exclusive DirectX fullscreen.</p>
+            <div class="panel fx-panel">
+              <div class="osd" role="img" aria-label="A game in borderless fullscreen with the brightness overlay at 60 percent and the hotkey Ctrl Alt Up">
+                <div class="osd__app" aria-hidden="true"></div>
+                <div class="osd__pill"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg><span class="osd__bar"><i style="--v:.6"></i></span><b>60</b></div>
+                <div class="osd__keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd></div>
+              </div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6">
+            <h3>Brightness that follows the sun</h3>
+            <p>Set fixed times, or let sunrise and sunset move the levels. It sleeps until the next change.</p>
+            <div class="panel fx-panel">
+              <div class="sun" role="img" aria-label="A day from midnight to midnight: the level rises after sunrise to 80 percent and falls after sunset to 45 percent">
+                <svg viewBox="0 0 400 200" aria-hidden="true">
+                  <path class="sun__arc" d="M40 170 C120 10 280 10 360 170"/>
+                  <circle class="sun__disc" cx="200" cy="50" r="13"/>
+                  <path class="sun__ground" d="M16 170H384"/>
+                  <path class="sun__tick" d="M40 164v12M360 164v12"/>
+                </svg>
+                <div class="sun__labels"><span>Sunrise <b>80%</b></span><span>Sunset <b>45%</b></span></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3>Dim when you step away</h3>
+          <p>After the idle time you set, the displays dim. A move of the mouse brings the levels back.</p>
+          <div class="panel fx-panel">
+            <div class="idle" role="img" aria-label="Idle for 5 minutes: the level drops from 70 to 10 percent">
+              <div class="idle__chip"><span class="idle__dot" aria-hidden="true"></span>Idle for 5:00</div>
+              <div class="idle__bars" aria-hidden="true"><span style="--v:.7"><b>70</b></span><span class="idle__arrow">→</span><span class="is-dim" style="--v:.1"><b>10</b></span></div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6">
+          <h3>Switch levels per app</h3>
+          <p>A profile sets the levels when its app comes to the front. A foreground-window hook runs it, not a timer.</p>
+          <div class="panel fx-panel">
+            <ul class="prof" aria-label="Three app profiles">
+              <li><span class="prof__ico" aria-hidden="true">▶</span><span>Video player</span><b>100%</b></li>
+              <li class="is-on"><span class="prof__ico" aria-hidden="true">{}</span><span>Code editor</span><b>55%</b></li>
+              <li><span class="prof__ico" aria-hidden="true">◐</span><span>Photo editor</span><b>70%</b></li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- DISPLAYS: split, text left; the hub diagram of the four backends right -->
+  <section class="section" id="displays" style="--hm: 2" aria-labelledby="displays-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="displays-h">Four ways to set a display’s brightness. <span class="muted">One monitor thread drives them.</span></h2>
+      </div>
+      <div class="grid grid--top fill">
+        <ul class="rows span-5">
+          <li><span class="rows__name">DDC/CI</span><p>External monitors through dxva2: brightness, contrast, volume, inputs, power and custom VCP codes.</p></li>
+          <li><span class="rows__name">WMI</span><p>The built-in panel of a laptop.</p></li>
+          <li><span class="rows__name">HDR SDR level</span><p>The SDR white level of an HDR display, through DisplayConfig.</p></li>
+          <li><span class="rows__name">Studio Display</span><p>Apple Studio Display over USB HID. Not yet tested on a real one.</p></li>
+        </ul>
+        <div class="panel panel--diagram span-7 start-6">
+          <div class="dg" data-diagram><script type="application/json">{"layout":"hub","alt":"Twinkle Oxide reaches displays over DDC/CI, WMI, the HDR SDR level and USB HID.","center":{"label":"Monitor thread","icon":"ui:cpu"},"spokes":[{"label":"DDC/CI","icon":"ui:monitor","meta":"dxva2"},{"label":"WMI","icon":"ui:laptop","meta":"laptop panel"},{"label":"SDR level","icon":"ui:sun","meta":"DisplayConfig"},{"label":"USB HID","icon":"ui:usb","meta":"Studio Display"}]}</script></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SIZE: the statement moment (liquid-type) and the two sizes drawn to scale -->
+  <section class="section" id="size" aria-labelledby="size-h">
+    <div class="wrap">
+      <div class="size">
+        <h2 id="size-h" class="size__type mo-lt__type" data-moment="liquid-type" data-moment-opts='{"strength": 0.9}'>7 MB, not 297 MB</h2>
+        <p class="t-lead size__lead">The release build is one exe: LTO, opt-level 3, stripped. The 1.1 MB intro video of the original is inside it. WebView2 is part of Windows, so no browser runtime ships with the app.</p>
+        <dl class="size__facts">
+          <div><dt>Release exe</dt><dd>7.0 MB</dd></div>
+          <div><dt>Intro video in it</dt><dd>1.1 MB</dd></div>
+          <div><dt>Build</dt><dd>LTO, opt-level 3</dd></div>
+          <div><dt>Panic</dt><dd>abort</dd></div>
+        </dl>
+        <div class="size__bars" role="img" aria-label="Two bars to scale: the 7.0 MB exe is a thin sliver beside the 297 MB install of the original">
+          <div class="size__bar size__bar--rs"><span style="--w: calc(7 / 297)"></span><b>Twinkle Oxide · 7.0 MB exe</b></div>
+          <div class="size__bar size__bar--el"><span style="--w: 1"></span><b>Original · 297 MB install</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONTROL: split, text left; the terminal fragment right (the page's one card loop) -->
+  <section class="section" id="control" style="--hm: 2" aria-labelledby="control-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="control-h">Control the brightness from a script. <span class="muted">The original's arguments still work.</span></h2>
+      </div>
+      <div class="grid grid--top fill">
+        <ul class="rows span-5">
+          <li><span class="rows__name">Command line</span><p>--List, --MonitorNum, --Set, --Offset, --VCP, --Overlay and more, parsed into a typed struct with ranges.</p></li>
+          <li><span class="rows__name">Named pipe</span><p>A running app takes the commands. Only the owner and SYSTEM can open the pipe.</p></li>
+          <li><span class="rows__name">Tray scroll</span><p>Scroll on the icon. The mouse hook runs for 10 s after the cursor was on it.</p></li>
+          <li><span class="rows__name">UDP server</span><p>Off by default. Every message needs the key.</p></li>
+        </ul>
+        <div class="panel panel--term span-7 start-6">
+          <div class="stage"><div class="at-rise fit" style="--fit-max:560px;--ax:max(24px, 50% - 280px);--ay:40px;--ay-sm:24px" data-ui-loop>
+            <div class="ui ui-panel ui-term" data-ui="terminal-run">
+              <div class="ui-term__head">
+                <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="ui-term__title">Windows PowerShell</span>
+                <span class="ui-meta">pwsh</span>
+                <span class="ui-spacer"></span>
+              </div>
+              <div class="ui-term__screen" data-term-screen>
+                <div class="ui-term__track" data-term-track>
+                  <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">&gt;</span><span class="ui-term__typed" data-term-cmd>twinkle-tray-rs --All --Set=40</span></div>
+                  <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>3 of 3 displays</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Display 1 · DDC/CI</span><span class="ui-term__n">72 → 40</span><span class="ui-term__t">140ms</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Display 2 · DDC/CI</span><span class="ui-term__n">65 → 40</span><span class="ui-term__t">138ms</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">Built-in · WMI</span><span class="ui-term__n">50 → 40</span><span class="ui-term__t">12ms</span></div>
+                  <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+                  <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Displays</span><span class="ui-term__val">3 set</span><span class="ui-term__dim">(3)</span></div>
+                  <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">over the pipe</span></div>
+                  <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~</span><span class="ui-term__sig">&gt;</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                </div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SPEED: counter-rolls on the four figures, then the whole table, in two screens -->
+  <section class="section g2" id="speed" aria-labelledby="speed-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="speed-h">The app, measured against Twinkle Tray. <span class="muted">Same PC, same monitor, same settings file.</span></h2>
+        </div>
+        <div class="speed__figs grid" data-moment="counter-rolls">
+          <div class="speed__fig span-3"><p class="t-stat">78 ms</p><p class="speed__was">was 170 ms</p><p class="t-small muted">Refresh when the panel opens</p></div>
+          <div class="speed__fig span-3"><p class="t-stat">0.11 ms</p><p class="speed__was">was 85 ms</p><p class="t-small muted">Monitor backend start</p></div>
+          <div class="speed__fig span-3"><p class="t-stat">4.7 s</p><p class="speed__was">was 24.2 s</p><p class="t-small muted">DDC/CI method test, both modes</p></div>
+          <div class="speed__fig span-3"><p class="t-stat">0.00 s</p><p class="speed__was">CPU of the app process</p><p class="t-small muted">30 s idle, panel hidden</p></div>
+        </div>
+        <p class="speed__note t-small">Test PC: Ryzen 5 7500F, 16 GB, Windows 11, one DDC/CI monitor with HDR on. Three runs of 20 rounds, the median of the run medians. The original is Twinkle Tray 1.17.2 on Electron 39.</p>
+      </div>
+      <div class="speed__table">
+        <table class="bench">
+          <caption class="sr-only">Every test, original against the Rust port</caption>
+          <thead><tr><th scope="col">Test</th><th scope="col">Original</th><th scope="col">Rust port</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Monitor backend start</th><td>85.01 ms</td><td>0.11 ms</td><td><span class="bench__chip">800x faster</span></td></tr>
+            <tr><th scope="row">First full refresh, cold</th><td>4,589.68 ms</td><td>2,518.84 ms</td><td><span class="bench__chip">1.8x faster</span></td></tr>
+            <tr><th scope="row">Refresh when the panel opens</th><td>170.53 ms</td><td>78.33 ms</td><td><span class="bench__chip">2.2x faster</span></td></tr>
+            <tr><th scope="row">Full refresh</th><td>423.42 ms</td><td>327.81 ms</td><td><span class="bench__chip">1.3x faster</span></td></tr>
+            <tr><th scope="row">DDC/CI brightness read</th><td>93.02 ms</td><td>77.53 ms</td><td><span class="bench__chip">1.2x faster</span></td></tr>
+            <tr><th scope="row">DDC/CI write and read back</th><td>155.05 ms</td><td>139.55 ms</td><td><span class="bench__chip">1.1x faster</span></td></tr>
+            <tr><th scope="row">Parse a capabilities string</th><td>8.80 µs</td><td>4.33 µs</td><td><span class="bench__chip">2.0x faster</span></td></tr>
+            <tr class="is-slow"><th scope="row">Parse settings.json, 3.4 KB</th><td>4.12 µs</td><td>11.20 µs</td><td><span class="bench__chip">2.7x slower</span></td></tr>
+            <tr><th scope="row">Private memory, idle</th><td>221 MB</td><td>227–233 MB</td><td><span class="bench__chip bench__chip--even">About the same</span></td></tr>
+          </tbody>
+        </table>
+        <p class="t-small speed__honest">Where Rust is not faster: V8's JSON.parse wins on the settings file, which the app reads once at start. Memory is close because most of it belongs to the WebView2 processes. A DDC/CI transfer takes tens of milliseconds, so the monitor sets the limit there.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECURITY: split, text left; the lanes diagram right (one input, the checks, three lanes) -->
+  <section class="section" id="security" style="--hm: 2" aria-labelledby="security-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="security-h">One door into the Rust side. <span class="muted">Every message is checked there.</span></h2>
+      </div>
+      <div class="grid grid--top fill">
+        <ul class="rows span-5">
+          <li><span class="rows__name">Strict CSP</span><p>Scripts from the app only, no inline script, no network. The JavaScript prototypes are frozen.</p></li>
+          <li><span class="rows__name">One IPC command</span><p>Each window may send only its own channels. Levels 0–100, VCP codes 0–255, messages up to 256 KB.</p></li>
+          <li><span class="rows__name">No outgoing requests</span><p>No analytics and no update check. It listens only when you switch on the UDP server.</p></li>
+          <li><span class="rows__name">UDP with a key</span><p>127.0.0.1 by default, a random UUID key, 20 messages a second, no answer to a wrong key.</p></li>
+        </ul>
+        <div class="panel panel--diagram span-7 start-6">
+          <div class="dg" data-diagram><script type="application/json">{"layout":"lanes","curve":"curve","alt":"A message from a web view goes through ipc_send to the Rust checks, then to the monitors, the settings or the windows.","input":{"label":"UI","icon":"ui:app-window","meta":"ipc_send"},"core":{"label":"Rust checks","icon":"ui:shield-check"},"lanes":[{"label":"Monitors","icon":"ui:monitor","meta":"0–100"},{"label":"Settings","icon":"ui:settings","meta":"known keys"},{"label":"Windows","icon":"ui:app-window","meta":"own channels"}]}</script></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ: every answer open -->
+  <section class="section g2m" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="faq-h">Questions about the Rust port</h2>
+          <ul class="stack-icons" aria-label="Built on">
+            <li><img loading="lazy" class="ic ic-40 ic-ink" src="assets/icons/rust.svg" alt="" width="40" height="40"><span>Rust</span></li>
+            <li><img loading="lazy" class="ic ic-40" src="assets/icons/tauri.svg" alt="" width="35" height="40"><span>Tauri 2</span></li>
+            <li><img loading="lazy" class="ic ic-40" src="assets/icons/microsoft-edge.svg" alt="" width="40" height="40"><span>WebView2</span></li>
+            <li><img loading="lazy" class="ic ic-40" src="assets/icons/microsoft-windows-icon.svg" alt="" width="40" height="40"><span>Windows</span></li>
+          </ul>
+        </div>
+        <div class="faq faq--cols">
+        <div class="faq__item"><h3>Is this the official Twinkle Tray?</h3><p>No. Twinkle Oxide is an unofficial port of <a href="https://github.com/xanderfrangos/twinkle-tray" rel="noopener noreferrer">Twinkle Tray</a> by Xander Frangos, MIT licensed.</p></div>
+        <div class="faq__item"><h3>Do my Twinkle Tray settings carry over?</h3><p>Yes. On the first start, the port imports the settings and known displays of the original.</p></div>
+        <div class="faq__item"><h3>What did the Rust port leave out?</h3><p>Analytics, the update check and the “Get coordinates” button. Type the coordinates in.</p></div>
+        </div>
+      </div>
+      <div class="faq faq--cols faq--rest">
+        <div class="faq__item"><h3>Why does the brightness overlay not show in some games?</h3><p>No normal window shows over exclusive DirectX fullscreen. Borderless fullscreen works.</p></div>
+        <div class="faq__item"><h3>Does the app look like Twinkle Tray?</h3><p>Yes. It keeps the original CSS, icons and translations, with the mica background.</p></div>
+        <div class="faq__item"><h3>Where do the Rust speed figures come from?</h3><p>From the bench folder of the repository, with both harnesses and the raw results.</p></div>
+        <div class="faq__item"><h3>What does the app need to run?</h3><p>Windows with WebView2, which is part of Windows 11.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Compare the speed, test by test</h2>
+        <p>Eight tests, three runs of 20 rounds, the same messages to each app.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="#speed">Compare the speed<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top"><span class="mark" data-mark="arc" aria-hidden="true"></span>Twinkle Oxide</a>
+          <p class="footer__lede">An unofficial Rust and Tauri 2 port of Twinkle Tray by Xander Frangos. MIT License.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#features">Features</a></li><li><a href="#settings">Settings</a></li><li><a href="#control">Control</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Proof</h3><ul><li><a href="#speed">Speed</a></li><li><a href="#size">Size</a></li><li><a href="#security">Security</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Displays</h3><ul><li><a href="#displays">Backends</a></li><li><a href="#faq">Questions</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Original</h3><ul><li><a href="https://github.com/xanderfrangos/twinkle-tray" rel="noopener noreferrer">Twinkle Tray</a></li><li><a href="https://github.com/mourner/suncalc" rel="noopener noreferrer">SunCalc</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Twinkle Oxide. Not affiliated with the Twinkle Tray project.</span>
+        <span class="credits">3D monitor drawn with three.js 0.171 (MIT)</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+<script type="module" src="assets/scenes/scenes.js"></script>
+<script type="module" src="js/hero.js"></script>
+</body>
+</html>
