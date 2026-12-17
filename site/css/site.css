@@ -294,3 +294,26 @@ kbd { background: #263826; }
 
 /* phone: the FAQ's second screen ends on its last answer (no empty foot before the footer) */
 @media (max-width: 639px) { #faq .faq--rest { align-self: end; } }
+
+/* ---------- values that were inline style attributes (the CSP allows no inline style) ---------- */
+#stage { --b: .72; --sdr: .8; }
+#settings { --h: 1; }
+#displays, #control, #security { --hm: 2; }
+.setw__row:nth-child(1) .setw__lvl i { --v: .8; }
+.setw__row:nth-child(2) .setw__lvl i { --v: .45; }
+.setw__row:nth-child(3) .setw__lvl i { --v: .2; }
+.osd__pill i { --v: .6; }
+.idle__bars > span:first-child { --v: .7; }
+.idle__bars > span.is-dim { --v: .1; }
+.size__bar--rs > span { --w: calc(7 / 297); }
+.size__bar--el > span { --w: 1; }
+#control .stage > .at-rise.fit { --fit-max: 560px; --ax: max(24px, 50% - 280px); --ay: 40px; --ay-sm: 24px; }
+#control .ui-term__bar { --p: 1; }
+
+/* 1024-1279: the five security rows do not fit one screen beside the diagram: two screens, the rows in
+   two columns over the full width, the diagram under them */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  #security { --h: 2; }
+  #security .grid > .rows { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gutter, 24px); }
+  #security .grid > .panel { grid-column: 1 / -1; }
+}
