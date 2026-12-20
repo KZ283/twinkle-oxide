@@ -346,10 +346,14 @@ impl Worker {
                 self.ensure_ddc();
                 let keys: Vec<String> = monitors.keys().cloned().collect();
                 for k in keys {
-                    let m = monitors[&k].clone();
-                    if m.get("type").and_then(Value::as_str) == Some("ddcci") && truthy(m.get("brightnessType")) {
+                    let Some(slot) = monitors.get_mut(&k) else { continue };
+                    if slot.get("type").and_then(Value::as_str) == Some("ddcci") && truthy(slot.get("brightnessType")) {
+                        // Take the value out and put it back at the same place (no clone, same key order).
+                        let m = std::mem::take(slot);
                         let updated = self.get_brightness_ddc(m);
-                        monitors.insert(k, updated);
+                        if let Some(slot) = monitors.get_mut(&k) {
+                            *slot = updated;
+                        }
                     }
                 }
             }
@@ -680,14 +684,15 @@ impl Worker {
         match self.ddc.get_vcp(monitor, code as u8) {
             Ok(r) => {
                 if code == 96 {
-                    return self.ddc.get_monitor_inputs(monitor).unwrap_or(Value::Bool(false));
+                    return self.ddc.get_monitor_inputs(monitor, r[0]).unwrap_or(Value::Bool(false));
                 }
                 let result = json!(r);
                 if !skip_cache_write {
                     self.vcp_cache.entry(monitor.to_string()).or_default().insert(format!("vcp_{}", vs), result.clone());
                 }
                 let ms = self.setting("checkVCPWaitMS").and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).unwrap_or(20);
-                wait(ms);
+                // The next DDC/CI command waits for this gap; the reply does not.
+                self.ddc.rest(ms);
                 result
             }
             Err(_) => self
@@ -751,14 +756,21 @@ impl Worker {
                 }) else {
                     return;
                 };
-                let m = self.monitors.as_ref().unwrap()[&key].clone();
-                let hwid = crate::util::hwid_parts(&m);
-                let path = hwid.join("#");
-                let has_custom_vcp = hwid.get(1).map(|h| self.ddc_brightness_vcps.contains_key(h)).unwrap_or(false);
-                if !disable_hl && truthy(m.get("highLevelSupported").and_then(|h| h.get("brightness"))) && !has_custom_vcp {
+                // Read only the 3 fields that are necessary. A clone of the monitor also copied
+                // its features and its parsed capabilities on each slider step.
+                let (path, has_custom_vcp, hl_brightness, bt) = {
+                    let m = &self.monitors.as_ref().unwrap()[&key];
+                    let hwid: Vec<&str> = m["hwid"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                    (
+                        hwid.join("#"),
+                        hwid.get(1).is_some_and(|h| self.ddc_brightness_vcps.contains_key(*h)),
+                        truthy(m.get("highLevelSupported").and_then(|h| h.get("brightness"))),
+                        m.get("brightnessType").and_then(Value::as_u64).unwrap_or(0x10) as u32,
+                    )
+                };
+                if !disable_hl && hl_brightness && !has_custom_vcp {
                     self.ddc.set_high_level_brightness(&path, brightness as u32);
                 } else {
-                    let bt = m.get("brightnessType").and_then(Value::as_u64).unwrap_or(0x10) as u32;
                     self.set_vcp(&path, bt, brightness);
                 }
                 let raw = brightness as i64;
@@ -787,8 +799,7 @@ impl Worker {
     }
 
     /// `getBrightnessDDC()`
-    fn get_brightness_ddc(&mut self, monitor_obj: Value) -> Value {
-        let mut monitor = monitor_obj.clone();
+    fn get_brightness_ddc(&mut self, mut monitor: Value) -> Value {
         let path = crate::util::hwid_str(&monitor);
         let bt = monitor.get("brightnessType").and_then(Value::as_u64).unwrap_or(0) as u32;
         if bt == 0 {

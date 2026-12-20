@@ -3,7 +3,7 @@
 //! It sends the same messages as `bench/original/bench-original.js` sends to the original
 //! `Monitors.js`, and prints one JSON object with the timings.
 //!
-//! Run: `cargo run --release --example bench -- [rounds]` (see `bench/run.ps1`).
+//! Run: `cargo run --release --example bench -- [rounds] [gap_ms]` (see `bench/run.ps1`).
 //! Caution: it writes the current brightness back to each DDC/CI monitor. The level does not change.
 
 use serde_json::{json, Map, Value};
@@ -37,6 +37,11 @@ pub const CAPS: &str = include_str!("../../bench/capabilities.txt");
 
 fn main() {
     let rounds: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(20);
+    // Optional idle time before each timed round, not in the time. With 0 the rounds go back to
+    // back. The port waits `checkVCPWaitMS` before the next DDC/CI command, not after a read, so
+    // back-to-back rounds include the wait of the previous round. A gap shows one operation alone.
+    let gap = Duration::from_millis(std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(0));
+    let rest = || std::thread::sleep(gap);
     let settings: Value = std::env::var("APPDATA")
         .ok()
         .and_then(|d| std::fs::read_to_string(format!("{d}\\twinkle-tray\\settings.json")).ok())
@@ -62,11 +67,11 @@ fn main() {
     let monitors = monitors.unwrap_or_default();
 
     // 3. Refresh, as when the panel opens.
-    let v = (0..rounds).map(|_| time(|| mt.refresh(false)).0).collect();
+    let v = (0..rounds).map(|_| { rest(); time(|| mt.refresh(false)).0 }).collect();
     out.insert("refreshPanelOpen".into(), stats(v));
 
     // 4. Full refresh, as after a display change.
-    let v = (0..rounds.min(5)).map(|_| time(|| mt.refresh(true)).0).collect();
+    let v = (0..rounds.min(5)).map(|_| { rest(); time(|| mt.refresh(true)).0 }).collect();
     out.insert("refreshFull".into(), stats(v));
 
     // 5 and 6. DDC/CI read, and write + read back, on each DDC/CI monitor.
@@ -76,10 +81,11 @@ fn main() {
         let key = m["hwid"].as_array().map(|h| h.iter().filter_map(|s| s.as_str()).collect::<Vec<_>>().join("#")).unwrap_or_default();
         let id = m["id"].as_str().unwrap_or_default().to_string();
         let level = m["brightnessRaw"].as_f64().unwrap_or(50.0);
-        let v = (0..rounds).map(|_| time(|| mt.get_vcp(&key, 0x10)).0).collect();
+        let v = (0..rounds).map(|_| { rest(); time(|| mt.get_vcp(&key, 0x10)).0 }).collect();
         out.insert("ddcRead".into(), stats(v));
         let v = (0..rounds)
             .map(|_| {
+                rest();
                 time(|| {
                     mt.send(Cmd::Brightness { id: Some(id.clone()), brightness: level });
                     mt.get_vcp(&key, 0x10)

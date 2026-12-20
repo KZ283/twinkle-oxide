@@ -1,7 +1,9 @@
 //! DDC/CI access through dxva2.dll.
 //! This replaces the native `@hensm/ddcci` module (ddcci.node) of the original app.
 
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 use windows::core::BOOL;
@@ -51,6 +53,8 @@ pub struct Ddc {
     monitors: Vec<PhysicalMonitor>,
     /// Capabilities strings from earlier refreshes ("usePreviousResults").
     caps_cache: HashMap<String, String>,
+    /// No DDC/CI command before this time (`checkVCPWaitMS` after a read). See `rest()`.
+    quiet_until: Cell<Option<Instant>>,
 }
 
 impl Drop for Ddc {
@@ -109,8 +113,29 @@ impl Ddc {
         self.caps_cache.clear();
     }
 
+    /// Keep the bus quiet for `ms` after a read (`checkVCPWaitMS`). The original sleeps here.
+    /// This port waits only when the next DDC/CI command comes (`pace()`), so the monitor
+    /// gets the same gap, but a reply or a WMI/HDR step does not wait for it.
+    pub fn rest(&self, ms: u64) {
+        let until = Instant::now() + Duration::from_millis(ms);
+        if self.quiet_until.get().is_none_or(|t| t < until) {
+            self.quiet_until.set(Some(until));
+        }
+    }
+
+    /// Wait for the end of the quiet time of `rest()`. Call before each DDC/CI command.
+    fn pace(&self) {
+        if let Some(t) = self.quiet_until.take() {
+            let left = t.saturating_duration_since(Instant::now());
+            if !left.is_zero() {
+                std::thread::sleep(left);
+            }
+        }
+    }
+
     /// `ddcci.refresh(method, usePreviousResults, checkHighLevel)`
     pub fn refresh(&mut self, method: &str, use_previous: bool, check_high_level: bool) {
+        self.pace();
         self.destroy_handles();
         if !use_previous {
             self.caps_cache.clear();
@@ -190,12 +215,14 @@ impl Ddc {
     /// `ddcci._getVCP(monitor, code)` -> [current, max]
     pub fn get_vcp(&self, id: &str, code: u8) -> Result<[u32; 2], String> {
         let m = self.find(id).ok_or_else(|| format!("Monitor not found: {}", id))?;
+        self.pace();
         get_vcp_raw(m.h(), code).ok_or_else(|| "Failed to get VCP code value. The monitor does not support this VCP code or the I2C bus failed.".to_string())
     }
 
     /// `ddcci._setVCP(monitor, code, value)`
     pub fn set_vcp(&self, id: &str, code: u8, value: u32) -> Result<(), String> {
         let m = self.find(id).ok_or_else(|| format!("Monitor not found: {}", id))?;
+        self.pace();
         if unsafe { SetVCPFeature(m.h(), code, value) } != 0 {
             Ok(())
         } else {
@@ -206,6 +233,7 @@ impl Ddc {
     /// `ddcci._getHighLevelBrightness(monitor)` -> [current, max, min]
     pub fn get_high_level_brightness(&self, id: &str) -> Option<Value> {
         let m = self.find(id)?;
+        self.pace();
         let (mut min, mut cur, mut max) = (0u32, 0u32, 0u32);
         if unsafe { GetMonitorBrightness(m.h(), &mut min, &mut cur, &mut max) } != 0 {
             Some(json!([cur, max, min]))
@@ -217,7 +245,10 @@ impl Ddc {
     /// `ddcci._setHighLevelBrightness(monitor, value)`
     pub fn set_high_level_brightness(&self, id: &str, value: u32) -> bool {
         match self.find(id) {
-            Some(m) => unsafe { SetMonitorBrightness(m.h(), value) != 0 },
+            Some(m) => {
+                self.pace();
+                unsafe { SetMonitorBrightness(m.h(), value) != 0 }
+            }
             None => false,
         }
     }
@@ -229,16 +260,23 @@ impl Ddc {
             if let Some(c) = &m.capabilities_raw {
                 return Some(c.clone());
             }
+            // The "fast" method does not read the string in `refresh()`. Without this cache
+            // look-up, each full refresh read it again over I2C (about 2 s on the test PC).
+            if let Some(c) = self.caps_cache.get(&m.device_key) {
+                return Some(c.clone());
+            }
             (m.device_key.clone(), m.h())
         };
+        self.pace();
         let caps = read_capabilities(h)?;
         self.caps_cache.insert(key, caps.clone());
         Some(caps)
     }
 
-    /// `ddcci.getMonitorInputs(monitor)` -> [current, [possible inputs]]
-    pub fn get_monitor_inputs(&mut self, id: &str) -> Option<Value> {
-        let cur = self.get_vcp(id, 0x60).ok()?[0] & 0xFF;
+    /// `ddcci.getMonitorInputs(monitor)` -> [current, [possible inputs]].
+    /// `vcp60` is the VCP 0x60 value that the caller has just read, so the bus is not read twice.
+    pub fn get_monitor_inputs(&mut self, id: &str, vcp60: u32) -> Option<Value> {
+        let cur = vcp60 & 0xFF;
         let list = self
             .get_capabilities_raw(id)
             .and_then(|c| parse_capabilities_string(&c))
@@ -375,6 +413,23 @@ mod tests {
         assert!(physical_handle_ok(HANDLE(std::ptr::null_mut())));
         assert!(physical_handle_ok(HANDLE(3 as *mut _)));
         assert!(!physical_handle_ok(HANDLE(-1isize as *mut _)));
+    }
+
+    #[test]
+    fn pace_waits_only_for_the_rest_of_the_gap() {
+        let d = Ddc::default();
+        d.rest(40);
+        let t = Instant::now();
+        d.pace();
+        assert!(t.elapsed() >= Duration::from_millis(30), "the next command waits for the gap");
+        let t = Instant::now();
+        d.pace();
+        assert!(t.elapsed() < Duration::from_millis(10), "no second wait");
+        d.rest(1);
+        std::thread::sleep(Duration::from_millis(5));
+        let t = Instant::now();
+        d.pace();
+        assert!(t.elapsed() < Duration::from_millis(10), "a gap that is over costs nothing");
     }
 
     #[test]
