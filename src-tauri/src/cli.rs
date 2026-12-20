@@ -297,7 +297,8 @@ pub fn pre_start() {
             if s["udpEnabled"] != Value::Bool(true) {
                 return None;
             }
-            let port = s["udpPortActive"].as_u64().and_then(|p| u16::try_from(p).ok())?;
+            // Port 0: the server could not bind a port.
+            let port = s["udpPortActive"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0)?;
             crate::udp::send_command(port, s["udpKey"].as_str()?, "list")
         } else {
             pipe_request(pipe, br#"{"type":"list"}"#)

@@ -138,9 +138,11 @@ pub fn open_release_page() {
 
 fn is_release_url(url: &str) -> bool {
     let prefix = format!("https://github.com/{REPO}/releases/");
-    url.starts_with(&prefix)
-        && url.len() <= prefix.len() + 100
-        && url[prefix.len()..].chars().all(|c| c.is_ascii_alphanumeric() || "-._/".contains(c))
+    let Some(rest) = url.strip_prefix(&prefix) else { return false };
+    rest.len() <= 100
+        && rest.chars().all(|c| c.is_ascii_alphanumeric() || "-._/".contains(c))
+        // "/../" would take the browser out of this repository (to another GitHub page).
+        && !rest.split('/').any(|part| part == ".." || part == ".")
 }
 
 /// A tag such as "v1.2.3" or "v1.2.3-beta1".
@@ -287,6 +289,8 @@ mod tests {
         assert!(!is_release_url(&format!("https://github.com/{REPO}/releases/tag/v9?x=<script>")));
         assert!(!is_release_url(&format!("http://github.com/{REPO}/releases/tag/v9")));
         assert!(is_release_url(&format!("https://github.com/{REPO}/releases/tag/v9.0.1")));
+        assert!(!is_release_url(&format!("https://github.com/{REPO}/releases/../../../other/repo/releases")));
+        assert!(!is_release_url(&format!("https://github.com/{REPO}/releases/./tag/v9")));
         assert!(!is_version_tag("latest"));
         assert!(!is_version_tag("v1.0<b>"));
         assert!(is_version_tag("v2.0.0-beta.1"));

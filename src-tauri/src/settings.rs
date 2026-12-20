@@ -253,6 +253,10 @@ impl Settings {
         if let Some(o) = settings.as_object_mut() {
             o.remove("rawSettings");
         }
+        // A short UDP key (typed into the file, or imported) can be guessed: make a new one.
+        if !crate::udp::is_strong_key(&settings["udpKey"]) {
+            settings["udpKey"] = json!(new_uuid());
+        }
         if let Some(profiles) = settings.get_mut("profiles").and_then(Value::as_array_mut) {
             for p in profiles {
                 if p.get("uuid").is_none() {

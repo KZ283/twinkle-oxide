@@ -59,6 +59,12 @@ fn start(a: &App, port: u16, remote: bool) {
     let candidates = [Some(port), port.checked_add(13137), port.checked_add(1603)];
     let Some(socket) = candidates.into_iter().flatten().find_map(|p| UdpSocket::bind((ip, p)).ok()) else {
         crate::dlog!("udp", "could not bind a port");
+        // Clear the old active port. Otherwise `--UDP --List` sends the key to the program
+        // that holds that port now.
+        let mut s = Map::new();
+        s.insert("udpPortActive".into(), json!(0));
+        a.write_settings(s, false, false);
+        a.send_settings();
         return;
     };
     let Ok(local) = socket.local_addr() else { return };
@@ -126,12 +132,19 @@ fn same_key(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// True for a key that nobody can guess at 20 tries each second: at least 32 printable
+/// ASCII characters, as the UUID v4 that the app makes. A short key typed into the
+/// settings file (for example "1234") is not used; the app makes a new key at start.
+pub fn is_strong_key(key: &Value) -> bool {
+    key.as_str().is_some_and(|k| (32..=128).contains(&k.len()) && k.bytes().all(|b| b.is_ascii_graphic()))
+}
+
 /// Check the key, then run the command. None means: send no answer.
 fn handle(a: &App, message: &str, from: SocketAddr) -> Option<String> {
     let data: Value = serde_json::from_str(message).ok()?;
     let key = data.get("key").and_then(Value::as_str).unwrap_or("");
     let expected = a.settings.get_key("udpKey");
-    let expected = expected.as_str().filter(|k| !k.is_empty())?;
+    let expected = expected.as_str().filter(|_| is_strong_key(&expected))?;
     if !same_key(key.as_bytes(), expected.as_bytes()) {
         crate::dlog!("udp", "refused a message with a wrong key from {from}");
         return None;
@@ -161,5 +174,16 @@ mod tests {
         assert!(!same_key(b"abc", b"abd"));
         assert!(!same_key(b"abc", b"abcd"));
         assert!(!same_key(b"", b"a"));
+    }
+
+    #[test]
+    fn short_or_odd_keys_are_weak() {
+        assert!(is_strong_key(&json!(crate::util::new_uuid())));
+        assert!(!is_strong_key(&json!("1234")));
+        assert!(!is_strong_key(&json!("")));
+        assert!(!is_strong_key(&json!(null)));
+        assert!(!is_strong_key(&json!(12345678901234567890u64)));
+        assert!(!is_strong_key(&json!(format!("{} {}", "a".repeat(20), "b".repeat(20)))));
+        assert!(!is_strong_key(&json!("k".repeat(129))));
     }
 }

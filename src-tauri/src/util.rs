@@ -15,10 +15,18 @@ pub fn from_wide(buf: &[u16]) -> String {
 
 /// Write a file atomically: write a temporary file in the same folder, then rename it.
 /// A crash or power loss during the write cannot leave a half-written settings file.
+/// Each write has its own temporary file. Two threads that save at the same time cannot
+/// rename a file that the other thread is still writing.
 pub fn write_atomic(path: &std::path::Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, contents)?;
-    std::fs::rename(&tmp, path)
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("{}.{n}.tmp", std::process::id()));
+    let result = std::fs::write(&tmp, contents).and_then(|_| std::fs::rename(&tmp, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 /// `vcpStr()`: format a VCP code as "0x10", "0xD6", ...
@@ -159,6 +167,30 @@ mod tests {
     fn vcp_strings() {
         assert_eq!(vcp_str(0x10), "0x10");
         assert_eq!(vcp_str(0xD6), "0xD6");
+    }
+
+    #[test]
+    fn atomic_writes_from_many_threads_leave_one_whole_file() {
+        let dir = std::env::temp_dir().join(format!("tt-write-atomic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let texts: Vec<String> = (0..8).map(|i| i.to_string().repeat(200_000)).collect();
+        std::thread::scope(|s| {
+            for t in &texts {
+                let path = &path;
+                s.spawn(move || {
+                    for _ in 0..5 {
+                        let _ = write_atomic(path, t);
+                    }
+                });
+            }
+        });
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(texts.contains(&saved), "the file holds a mix of two writes");
+        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(names.len(), 1, "temporary files stay: {names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

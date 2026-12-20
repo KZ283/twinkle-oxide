@@ -352,7 +352,7 @@
           <li><span class="rows__name">Strict CSP, no analytics</span><p>Scripts from the app only, frozen prototypes. The update check reads the release list over HTTPS and never downloads or runs a file.</p></li>
           <li><span class="rows__name">One IPC command</span><p>Checked in Rust: levels 0–100, messages up to 256 KB. Values from the settings file are clamped.</p></li>
           <li><span class="rows__name">Own channels only</span><p>Each window uses only its own channels. Only the settings window gets the UDP key.</p></li>
-          <li><span class="rows__name">UDP with a key</span><p>Off and on 127.0.0.1 by default, no answer to a wrong key. The remote option shows a warning.</p></li>
+          <li><span class="rows__name">UDP with a key</span><p>Off and on 127.0.0.1 by default, no answer to a wrong key. A short key gets replaced. The remote option shows a warning.</p></li>
           <li><span class="rows__name">Pipe and Notepad</span><p>The pipe client checks that the server runs as the same user. Notepad runs from its full path.</p></li>
         </ul>
         <div class="panel panel--diagram span-7 start-6">
