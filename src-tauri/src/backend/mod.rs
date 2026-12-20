@@ -439,8 +439,7 @@ impl Worker {
         let features_list = self.get_features_ddc(&method);
         for (hwid2, monitor) in features_list {
             let id = monitor["id"].as_str().unwrap_or("").to_string();
-            let brightness_type = self.determine_brightness_vcp_code(&id);
-            let ddcci_supported = truthy(monitor.get("ddcciSupported"));
+            let brightness_type = self.determine_brightness_vcp_code(&id);            let ddcci_supported = truthy(monitor.get("ddcciSupported"));
             let hl = monitor["highLevelSupported"].clone();
             let hl_brightness = truthy(hl.get("brightness"));
             let mut features = monitor["features"].as_object().cloned().unwrap_or_default();
@@ -532,6 +531,9 @@ impl Worker {
         let mut out = Vec::new();
         let hl = !self.setting_bool("disableHighLevel");
         self.ddc.refresh(method, true, hl);
+        for m in self.ddc.monitors() {
+            crate::dlog!("monitors", "DDC/CI: {} handle ok: {}, supported: {}", m.full_name, m.handle_is_valid, m.ddcci_supported);
+        }
         // Sometimes the handles returned are NULL, so we should try again.
         if self.ddc.monitors().iter().any(|m| !m.handle_is_valid) {
             wait(200);

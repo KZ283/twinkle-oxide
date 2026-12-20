@@ -143,6 +143,18 @@ pub struct HdrDisplay {
     pub hdr_active: bool,
 }
 
+/// (HDR supported, HDR on) from the DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO bits:
+/// 0x1 advancedColorSupported, 0x2 advancedColorEnabled, 0x4 wideColorEnforced.
+///
+/// Windows 11 Auto Color Management turns on "advanced color" in SDR mode too, and then sets
+/// wideColorEnforced. So "enabled" alone does not mean HDR: the display is in HDR mode only
+/// when advanced color is on and wide color is not enforced.
+fn hdr_state(bits: u32) -> (bool, bool) {
+    let supported = bits & 0x1 != 0;
+    let enabled = bits & 0x2 != 0 && bits & 0x4 == 0;
+    (supported, enabled)
+}
+
 pub fn get_hdr_displays() -> Vec<HdrDisplay> {
     let mut out = Vec::new();
     for p in get_display_paths() {
@@ -157,8 +169,7 @@ pub fn get_hdr_displays() -> Vec<HdrDisplay> {
             continue;
         }
         let bits = unsafe { color.Anonymous.value };
-        let supported = bits & 0x1 != 0;
-        let enabled = bits & 0x2 != 0;
+        let (supported, enabled) = hdr_state(bits);
 
         let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL::default();
         white.header = header(
@@ -207,4 +218,18 @@ pub fn set_sdr_white_level(id: &str, nits: f64) -> bool {
         return unsafe { DisplayConfigSetDeviceInfo(&mut packet.header) } == 0;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hdr_state;
+
+    #[test]
+    fn hdr_state_ignores_auto_color_management() {
+        // Values read from a real display: HDR on, and HDR off with Auto Color Management.
+        assert_eq!(hdr_state(0x3), (true, true));
+        assert_eq!(hdr_state(0x7), (true, false));
+        assert_eq!(hdr_state(0x1), (true, false));
+        assert_eq!(hdr_state(0x0), (false, false));
+    }
 }

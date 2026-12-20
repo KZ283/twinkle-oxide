@@ -747,7 +747,7 @@ impl App {
         if kd.is_none() {
             let loaded = fs::read_to_string(known_displays_path())
                 .ok()
-                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{FEFF}')).ok())
                 .and_then(|v| v.as_object().cloned())
                 .unwrap_or_default();
             *kd = Some(loaded);

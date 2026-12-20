@@ -139,7 +139,7 @@ impl Ddc {
                     None => (format!("{}#unknown#{}", adapter, idx), format!("{}\\Monitor{}", adapter, idx)),
                 };
                 let hpm = pm.hPhysicalMonitor; // copy out of the packed struct
-                let handle_is_valid = !hpm.is_invalid() && !hpm.0.is_null();
+                let handle_is_valid = physical_handle_ok(hpm);
                 let mut mon = PhysicalMonitor {
                     device_key,
                     full_name,
@@ -246,6 +246,13 @@ impl Ddc {
             .unwrap_or_else(|| json!([]));
         Some(json!([cur, list]))
     }
+}
+
+/// Physical monitor handles are small numbers that dxva2 counts from 0 in each process, so 0
+/// is a valid handle. Only INVALID_HANDLE_VALUE (-1) is invalid. `HANDLE::is_invalid()` also
+/// rejects 0: with it, the first monitor of the process lost DDC/CI.
+fn physical_handle_ok(h: HANDLE) -> bool {
+    h.0 as isize != -1
 }
 
 fn get_vcp_raw(h: HANDLE, code: u8) -> Option<[u32; 2]> {
@@ -362,6 +369,13 @@ pub fn parse_capabilities_string(report: &str) -> Option<Map<String, Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn handle_zero_is_a_valid_physical_monitor() {
+        assert!(physical_handle_ok(HANDLE(std::ptr::null_mut())));
+        assert!(physical_handle_ok(HANDLE(3 as *mut _)));
+        assert!(!physical_handle_ok(HANDLE(-1isize as *mut _)));
+    }
 
     #[test]
     fn parses_capabilities() {
