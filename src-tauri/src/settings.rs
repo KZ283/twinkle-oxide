@@ -219,10 +219,9 @@ impl Settings {
         let mut settings = default_settings();
         match fs::read_to_string(settings_path()) {
             Ok(text) => {
-                // Notepad and PowerShell can save the file with a UTF-8 byte order mark.
-                // serde_json refuses it, and a refused file resets all settings. Ignore it.
-                let text = text.strip_prefix('\u{FEFF}').unwrap_or(&text);
-                if let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(text) {
+                // `parse_json` ignores a UTF-8 byte order mark. Without that, a refused file
+                // resets all settings.
+                if let Some(Value::Object(saved)) = crate::util::parse_json(&text) {
                     merge(&mut settings, saved);
                 } else {
                     // The next save replaces a damaged file. Keep a copy for the user.

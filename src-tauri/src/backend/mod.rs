@@ -752,7 +752,7 @@ impl Worker {
                     return;
                 };
                 let m = self.monitors.as_ref().unwrap()[&key].clone();
-                let hwid: Vec<String> = m["hwid"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+                let hwid = crate::util::hwid_parts(&m);
                 let path = hwid.join("#");
                 let has_custom_vcp = hwid.get(1).map(|h| self.ddc_brightness_vcps.contains_key(h)).unwrap_or(false);
                 if !disable_hl && truthy(m.get("highLevelSupported").and_then(|h| h.get("brightness"))) && !has_custom_vcp {

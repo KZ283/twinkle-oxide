@@ -143,6 +143,26 @@ pub fn new_uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// Parse JSON text from a file.
+/// Notepad and PowerShell can save a file with a UTF-8 byte order mark. serde_json refuses it,
+/// so the mark is removed first.
+pub fn parse_json(text: &str) -> Option<Value> {
+    serde_json::from_str(text.trim_start_matches('\u{FEFF}')).ok()
+}
+
+/// Read and parse a JSON file. `None` when the file is missing or damaged.
+pub fn read_json(path: &std::path::Path) -> Option<Value> {
+    parse_json(&std::fs::read_to_string(path).ok()?)
+}
+
+/// The `hwid` parts of a display (the device path split at "#").
+pub fn hwid_parts(m: &Value) -> Vec<String> {
+    m["hwid"]
+        .as_array()
+        .map(|l| l.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .unwrap_or_default()
+}
+
 /// The device path of a display: its `hwid` parts joined with "#".
 pub fn hwid_str(m: &serde_json::Value) -> String {
     m["hwid"]
@@ -210,6 +230,21 @@ mod tests {
         let names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(names.len(), 1, "temporary files stay: {names:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn json_with_bom() {
+        assert_eq!(parse_json("\u{FEFF}{\"a\":1}"), Some(serde_json::json!({ "a": 1 })));
+        assert_eq!(parse_json("{\"a\":1}"), Some(serde_json::json!({ "a": 1 })));
+        assert_eq!(parse_json("{damaged"), None);
+    }
+
+    #[test]
+    fn hwid_parts_and_str() {
+        let m = serde_json::json!({ "hwid": ["\\\\?\\DISPLAY", "ACR0408", "UID4357"] });
+        assert_eq!(hwid_parts(&m), ["\\\\?\\DISPLAY", "ACR0408", "UID4357"]);
+        assert_eq!(hwid_str(&m), "\\\\?\\DISPLAY#ACR0408#UID4357");
+        assert!(hwid_parts(&serde_json::json!({})).is_empty());
     }
 
     #[test]

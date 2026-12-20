@@ -633,7 +633,7 @@ impl App {
         let normalized = normalize_brightness(level, false, min, max, &cal);
         let id = monitor.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         let mtype = monitor.get("type").and_then(Value::as_str).unwrap_or("none").to_string();
-        let hwid: Vec<String> = monitor["hwid"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        let hwid = crate::util::hwid_parts(monitor);
         let mut linked: Vec<(String, f64)> = Vec::new();
 
         if vcp == "sdr" {
@@ -745,9 +745,7 @@ impl App {
     fn get_known_displays(&self, use_current: bool) -> Map<String, Value> {
         let mut kd = self.known_displays.lock();
         if kd.is_none() {
-            let loaded = fs::read_to_string(known_displays_path())
-                .ok()
-                .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{FEFF}')).ok())
+            let loaded = crate::util::read_json(&known_displays_path())
                 .and_then(|v| v.as_object().cloned())
                 .unwrap_or_default();
             *kd = Some(loaded);

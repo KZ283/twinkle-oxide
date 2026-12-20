@@ -289,10 +289,7 @@ pub fn pre_start() {
     let text = second_start_output(&args, || {
         if args.use_udp {
             // `--UDP`: ask the UDP server with the port and key from the settings file.
-            let s: Value = std::fs::read_to_string(crate::settings::settings_path())
-                .ok()
-                .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{FEFF}')).ok())
-                .unwrap_or(Value::Null);
+            let s = crate::util::read_json(&crate::settings::settings_path()).unwrap_or(Value::Null);
             // Send the key only to a server that is on. Otherwise another program can hold the port.
             if s["udpEnabled"] != Value::Bool(true) {
                 return None;
