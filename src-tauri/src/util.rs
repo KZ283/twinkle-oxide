@@ -143,6 +143,25 @@ pub fn new_uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// The device path of a display: its `hwid` parts joined with "#".
+pub fn hwid_str(m: &serde_json::Value) -> String {
+    m["hwid"]
+        .as_array()
+        .map(|l| l.iter().filter_map(serde_json::Value::as_str).collect::<Vec<_>>().join("#"))
+        .unwrap_or_default()
+}
+
+/// Print one debug line with a tag: `dlog!("idle", "user idle for {s} s")`.
+/// Release builds have no console, so the line is not printed there.
+#[macro_export]
+macro_rules! dlog {
+    ($tag:literal, $($t:tt)*) => {
+        if cfg!(debug_assertions) {
+            eprintln!(concat!("[", $tag, "] {}"), format!($($t)*));
+        }
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,23 +217,4 @@ mod tests {
         assert_eq!(get_version_value("v1.17.2"), 100170002);
         assert!(get_version_value("v1.16.0") > get_version_value("v1.15.9"));
     }
-}
-
-/// The device path of a display: its `hwid` parts joined with "#".
-pub fn hwid_str(m: &serde_json::Value) -> String {
-    m["hwid"]
-        .as_array()
-        .map(|l| l.iter().filter_map(serde_json::Value::as_str).collect::<Vec<_>>().join("#"))
-        .unwrap_or_default()
-}
-
-/// Print one debug line with a tag: `dlog!("idle", "user idle for {s} s")`.
-/// Release builds have no console, so the line is not printed there.
-#[macro_export]
-macro_rules! dlog {
-    ($tag:literal, $($t:tt)*) => {
-        if cfg!(debug_assertions) {
-            eprintln!(concat!("[", $tag, "] {}"), format!($($t)*));
-        }
-    };
 }

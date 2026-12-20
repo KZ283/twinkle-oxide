@@ -54,13 +54,15 @@ pub fn get_display_paths() -> Vec<DisplayPath> {
     let mut out = Vec::new();
     let Some((paths, modes)) = query_active_paths() else { return out };
     for p in paths {
-        let mut name = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
-        name.header = header(
-            DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
-            std::mem::size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(),
-            p.targetInfo.adapterId,
-            p.targetInfo.id,
-        );
+        let mut name = DISPLAYCONFIG_TARGET_DEVICE_NAME {
+            header: header(
+                DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                std::mem::size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(),
+                p.targetInfo.adapterId,
+                p.targetInfo.id,
+            ),
+            ..Default::default()
+        };
         if unsafe { DisplayConfigGetDeviceInfo(&mut name.header) } != 0 {
             continue;
         }
@@ -158,26 +160,30 @@ fn hdr_state(bits: u32) -> (bool, bool) {
 pub fn get_hdr_displays() -> Vec<HdrDisplay> {
     let mut out = Vec::new();
     for p in get_display_paths() {
-        let mut color = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO::default();
-        color.header = header(
-            DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
-            std::mem::size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
-            p.adapter_id,
-            p.target_id,
-        );
+        let mut color = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO {
+            header: header(
+                DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+                std::mem::size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>(),
+                p.adapter_id,
+                p.target_id,
+            ),
+            ..Default::default()
+        };
         if unsafe { DisplayConfigGetDeviceInfo(&mut color.header) } != 0 {
             continue;
         }
         let bits = unsafe { color.Anonymous.value };
         let (supported, enabled) = hdr_state(bits);
 
-        let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL::default();
-        white.header = header(
-            DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
-            std::mem::size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>(),
-            p.adapter_id,
-            p.target_id,
-        );
+        let mut white = DISPLAYCONFIG_SDR_WHITE_LEVEL {
+            header: header(
+                DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL,
+                std::mem::size_of::<DISPLAYCONFIG_SDR_WHITE_LEVEL>(),
+                p.adapter_id,
+                p.target_id,
+            ),
+            ..Default::default()
+        };
         let nits = if unsafe { DisplayConfigGetDeviceInfo(&mut white.header) } == 0 {
             white.SDRWhiteLevel as f64 * 80.0 / 1000.0
         } else {
@@ -205,7 +211,7 @@ pub fn set_sdr_white_level(id: &str, nits: f64) -> bool {
         if !p.device_path.to_lowercase().starts_with(&id_lc) {
             continue;
         }
-        let mut packet = SetSdrWhiteLevel {
+        let packet = SetSdrWhiteLevel {
             header: header(
                 DISPLAYCONFIG_DEVICE_INFO_TYPE(0xFFFFFFEEu32 as i32),
                 std::mem::size_of::<SetSdrWhiteLevel>(),
@@ -215,7 +221,7 @@ pub fn set_sdr_white_level(id: &str, nits: f64) -> bool {
             sdr_white_level: (nits.clamp(80.0, 480.0) * 1000.0 / 80.0) as u32,
             final_value: 1,
         };
-        return unsafe { DisplayConfigSetDeviceInfo(&mut packet.header) } == 0;
+        return unsafe { DisplayConfigSetDeviceInfo(&packet.header) } == 0;
     }
     false
 }

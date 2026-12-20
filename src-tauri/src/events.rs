@@ -202,10 +202,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 }
                 _ => {}
             },
-            WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
-                if !setting(a, "disableThemeChanges") {
-                    handle_accent_change();
-                }
+            WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED
+                if !setting(a, "disableThemeChanges") =>
+            {
+                handle_accent_change();
             }
             _ => {}
         }

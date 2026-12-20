@@ -63,7 +63,8 @@ pub fn read_instance_name(ins: &str) -> Vec<String> {
 }
 
 impl Wmi {
-    pub fn new() -> Self {
+    /// Connect to the `ROOT\WMI` namespace. `failed` is true when the connection fails.
+    pub fn connect() -> Self {
         let con = COMLibrary::new()
             .ok()
             .and_then(|com| WMIConnection::with_namespace_path("ROOT\\WMI", com).ok());

@@ -153,7 +153,7 @@ fn interface_paths() -> Vec<String> {
             }
             let mut needed = 0u32;
             let _ = SetupDiGetDeviceInterfaceDetailW(set, &iface, None, 0, Some(&mut needed), None);
-            if needed < 8 || needed > 4096 {
+            if !(8..=4096).contains(&needed) {
                 continue;
             }
             // u64 storage keeps the struct aligned.

@@ -59,10 +59,7 @@ impl MonitorThread {
     pub fn refresh(&self, full: bool) -> Option<Monitors> {
         let (reply, rx) = channel();
         self.send(Cmd::Refresh { full, clear_cache: false, reply });
-        match rx.recv_timeout(Duration::from_secs(60)) {
-            Ok(m) => m,
-            Err(_) => None,
-        }
+        rx.recv_timeout(Duration::from_secs(60)).ok().flatten()
     }
 
     /// `getVCP()` from electron.js.
@@ -158,7 +155,7 @@ impl Worker {
             return None;
         }
         if self.wmi.is_none() {
-            let w = Wmi::new();
+            let w = Wmi::connect();
             if w.failed {
                 self.wmi_failed = true;
                 return None;
@@ -284,7 +281,9 @@ impl Worker {
     /// `testDDCCIMethods()`: true when the "fast" method finds the same displays and features
     /// as the "accurate" method.
     fn test_ddcci_methods(&mut self) -> bool {
-        let run = |w: &mut Worker, method: &str| -> (usize, Vec<(String, Map<String, Value>)>, u128) {
+        /// Display count, features of each DDC/CI display, and the time in ms.
+        type TestRun = (usize, Vec<(String, Map<String, Value>)>, u128);
+        let run = |w: &mut Worker, method: &str| -> TestRun {
             let start = std::time::Instant::now();
             w.ddc.refresh(method, false, false);
             let ids: Vec<String> =
@@ -627,12 +626,7 @@ impl Worker {
         if let Some(c) = self.ddc_brightness_vcps.get(&hwid1).and_then(Value::as_u64) {
             return Some(c as u32);
         }
-        for code in [0x10u32, 0x13, 0x6B, 0x12] {
-            if self.check_if_vcp_supported(monitor, code) {
-                return Some(code);
-            }
-        }
-        None
+        [0x10u32, 0x13, 0x6B, 0x12].into_iter().find(|&code| self.check_if_vcp_supported(monitor, code))
     }
 
     fn report_state(&self, monitor: &str, vcp: &str) -> (bool, bool) {
