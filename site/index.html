@@ -313,12 +313,12 @@
           <h2 id="speed-h">The app, measured against Twinkle Tray. <span class="muted">Same PC, same monitor, same settings file.</span></h2>
         </div>
         <div class="speed__figs grid" data-moment="counter-rolls">
-          <div class="speed__fig span-3"><p class="t-stat">78 ms</p><p class="speed__was">was 170 ms</p><p class="t-small muted">Refresh when the panel opens</p></div>
+          <div class="speed__fig span-3"><p class="t-stat">57 ms</p><p class="speed__was">was 170 ms</p><p class="t-small muted">Refresh when the panel opens</p></div>
           <div class="speed__fig span-3"><p class="t-stat">0.11 ms</p><p class="speed__was">was 85 ms</p><p class="t-small muted">Monitor backend start</p></div>
           <div class="speed__fig span-3"><p class="t-stat">4.7 s</p><p class="speed__was">was 24.2 s</p><p class="t-small muted">DDC/CI method test, both modes</p></div>
           <div class="speed__fig span-3"><p class="t-stat">0.00 s</p><p class="speed__was">CPU of the app process</p><p class="t-small muted">30 s idle, panel hidden</p></div>
         </div>
-        <p class="speed__note t-small">Test PC: Ryzen 5 7500F, 16 GB, Windows 11, one DDC/CI monitor with HDR on. Three runs of 20 rounds, the median of the run medians. The original is Twinkle Tray 1.17.2 on Electron 39.</p>
+        <p class="speed__note t-small">Test PC: Ryzen 5 7500F, 16 GB, Windows 11, one DDC/CI monitor with HDR on. Three runs of 20 rounds, the median of the run medians. The port has 300 ms of idle time before each round. The original sleeps inside each read, so idle time does not change its times. The original is Twinkle Tray 1.17.2 on Electron 39.</p>
       </div>
       <div class="speed__table">
         <table class="bench">
@@ -326,17 +326,17 @@
           <thead><tr><th scope="col">Test</th><th scope="col">Original</th><th scope="col">Rust port</th><th scope="col">Result</th></tr></thead>
           <tbody>
             <tr><th scope="row">Monitor backend start</th><td>85.01 ms</td><td>0.11 ms</td><td><span class="bench__chip">800x faster</span></td></tr>
-            <tr><th scope="row">First full refresh, cold</th><td>4,589.68 ms</td><td>2,518.84 ms</td><td><span class="bench__chip">1.8x faster</span></td></tr>
-            <tr><th scope="row">Refresh when the panel opens</th><td>170.53 ms</td><td>78.33 ms</td><td><span class="bench__chip">2.2x faster</span></td></tr>
-            <tr><th scope="row">Full refresh</th><td>423.42 ms</td><td>327.81 ms</td><td><span class="bench__chip">1.3x faster</span></td></tr>
-            <tr><th scope="row">DDC/CI brightness read</th><td>93.02 ms</td><td>77.53 ms</td><td><span class="bench__chip">1.2x faster</span></td></tr>
-            <tr><th scope="row">DDC/CI write and read back</th><td>155.05 ms</td><td>139.55 ms</td><td><span class="bench__chip">1.1x faster</span></td></tr>
+            <tr><th scope="row">First full refresh, cold</th><td>4,589.68 ms</td><td>2,460.93 ms</td><td><span class="bench__chip">1.9x faster</span></td></tr>
+            <tr><th scope="row">Refresh when the panel opens</th><td>170.53 ms</td><td>56.79 ms</td><td><span class="bench__chip">3.0x faster</span></td></tr>
+            <tr><th scope="row">Full refresh</th><td>423.42 ms</td><td>272.05 ms</td><td><span class="bench__chip">1.6x faster</span></td></tr>
+            <tr><th scope="row">DDC/CI brightness read</th><td>93.02 ms</td><td>56.62 ms</td><td><span class="bench__chip">1.6x faster</span></td></tr>
+            <tr><th scope="row">DDC/CI write and read back</th><td>155.05 ms</td><td>118.97 ms</td><td><span class="bench__chip">1.3x faster</span></td></tr>
             <tr><th scope="row">Parse a capabilities string</th><td>8.80 µs</td><td>4.33 µs</td><td><span class="bench__chip">2.0x faster</span></td></tr>
             <tr class="is-slow"><th scope="row">Parse settings.json, 3.4 KB</th><td>4.12 µs</td><td>11.20 µs</td><td><span class="bench__chip">2.7x slower</span></td></tr>
             <tr><th scope="row">Private memory, idle</th><td>221 MB</td><td>227–233 MB</td><td><span class="bench__chip bench__chip--even">About the same</span></td></tr>
           </tbody>
         </table>
-        <p class="t-small speed__honest">Where Rust is not faster: V8's JSON.parse wins on the settings file, which the app reads once at start. Memory is close because most of it belongs to the WebView2 processes. A DDC/CI transfer takes tens of milliseconds, so the monitor sets the limit there.</p>
+        <p class="t-small speed__honest">Where Rust is not faster: V8's JSON.parse wins on the settings file, which the app reads once at start. Memory is close because most of it belongs to the WebView2 processes. A DDC/CI transfer takes tens of milliseconds, so the monitor sets the limit there. The port keeps the 20 ms gap after a read, but only the next DDC/CI command waits for it, not the panel.</p>
       </div>
     </div>
   </section>

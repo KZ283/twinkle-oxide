@@ -5,7 +5,7 @@
 // src-tauri/examples/bench.rs sends to the Rust backend, and prints one JSON object.
 //
 // Run with the installed app as a Node runtime (see bench/run.ps1):
-//   $env:ELECTRON_RUN_AS_NODE = 1; & "<install>\Twinkle Tray.exe" bench-original.js <install> [rounds]
+//   $env:ELECTRON_RUN_AS_NODE = 1; & "<install>\Twinkle Tray.exe" bench-original.js <install> [rounds] [skipTest] [gapMs]
 // Caution: it writes the current brightness back to each DDC/CI monitor. The level does not change.
 
 const path = require("path")
@@ -17,6 +17,10 @@ const rounds = parseInt(process.argv[3] || "20")
 // "true": skip the start-up DDC/CI method test. The Rust port does not run that test yet, so
 // "true" gives the like-for-like start time.
 const skipTest = (process.argv[4] || "true") === "true"
+// Idle time in ms before each timed round, not in the time (the same as bench.rs). The original
+// sleeps checkVCPWaitMS inside each read, so a gap does not change its times.
+const gapMs = parseInt(process.argv[5] || "0")
+const rest = () => new Promise(r => setTimeout(r, gapMs))
 const appPath = path.join(install, "resources", "app.asar")
 const settingsPath = path.join(process.env.APPDATA, "twinkle-tray", "settings.json")
 const settingsText = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "{}"
@@ -64,12 +68,12 @@ async function main() {
 
     // 3. Refresh, as when the panel opens.
     let v = []
-    for (let i = 0; i < rounds; i++) v.push((await refresh(false))[0])
+    for (let i = 0; i < rounds; i++) { await rest(); v.push((await refresh(false))[0]) }
     out.refreshPanelOpen = stats(v)
 
     // 4. Full refresh, as after a display change.
     v = []
-    for (let i = 0; i < Math.min(rounds, 5); i++) v.push((await refresh(true))[0])
+    for (let i = 0; i < Math.min(rounds, 5); i++) { await rest(); v.push((await refresh(true))[0]) }
     out.refreshFull = stats(v)
 
     // 5 and 6. DDC/CI read, and write + read back.
@@ -86,10 +90,11 @@ async function main() {
             return now() - t0
         }
         v = []
-        for (let i = 0; i < rounds; i++) v.push(await getVCP())
+        for (let i = 0; i < rounds; i++) { await rest(); v.push(await getVCP()) }
         out.ddcRead = stats(v)
         v = []
         for (let i = 0; i < rounds; i++) {
+            await rest()
             const t0 = now()
             child.send({ type: "brightness", brightness: m.brightnessRaw ?? 50, id: m.id })
             await getVCP()

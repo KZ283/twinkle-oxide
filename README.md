@@ -136,8 +136,8 @@ loses focus.
 ## Performance
 
 See [bench/README.md](bench/README.md) for the speed comparison with the original. Summary:
-the refresh when the panel opens is 2.2x faster (170 ms to 78 ms), the monitor backend starts
-in 0.1 ms in place of 85 ms, and DDC/CI operations are 1.1–1.2x faster (the monitor sets the
+the refresh when the panel opens is 3.0x faster (170 ms to 57 ms), the monitor backend starts
+in 0.1 ms in place of 85 ms, and DDC/CI operations are 1.3–1.6x faster (the monitor sets the
 limit there).
 
 - Release build: one 5.7 MB exe (LTO, `opt-level = 3`, stripped, `panic = "abort"`). The
