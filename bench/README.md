@@ -35,9 +35,9 @@ DDC/CI monitor (HDR on), rustc 1.100.1. `preferredDDCCIMethod` is `accurate`.
 | Parse a capabilities string | 8.80 µs | 4.33 µs | 2.0x faster |
 | Parse settings.json (3.4 KB) | 4.12 µs | 11.20 µs | 2.7x slower |
 
-### 1.0.1 against this version (Rust port only)
+### 1.0.1 against 1.0.2 (Rust port only)
 
-| Test | 1.0.1 | Now |
+| Test | 1.0.1 | 1.0.2 |
 |---|---:|---:|
 | Full refresh, `preferredDDCCIMethod` `fast` (back to back) | 2,313 ms | 387 ms |
 | Full refresh, `accurate` (back to back) | 327.81 ms | 263.47 ms |
