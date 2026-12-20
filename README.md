@@ -5,9 +5,7 @@ Twinkle Oxide is an unofficial Rust and Tauri port of
 Twinkle Tray. The original is by Xander Frangos and is MIT licensed. This port keeps its behavior,
 settings format, IPC channel names, CSS and translations. Version 1.0.1.
 
-## Status: phase 2 done
-
-Done:
+## Features
 
 - Tray icon with the original icons, tooltip with the average brightness, and menu
   (pause items, profiles, Refresh displays, Settings, Quit). Scroll on the icon to change the
@@ -152,7 +150,7 @@ limit there).
 - The panel sync timer stops while the panel is hidden.
 - A hidden panel web view is set to not visible and to the low WebView2 memory target.
 
-Idle measurement on the development PC (30 s, panel hidden, release build, all phase 2
+Idle measurement on the development PC (30 s, panel hidden, release build, all
 features on):
 
 | | Rust port | Original (Electron) |
