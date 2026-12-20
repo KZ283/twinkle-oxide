@@ -89,8 +89,9 @@
     // Children first, so a <select> has its options before its value is set.
     morphChildren(from, to);
     // Properties. The element that has the focus keeps the value the user is typing or dragging.
+    // A read-only field (the hotkey field) gets its value from the code, so it is always updated.
     const props = to.__props || {};
-    const focused = from === document.activeElement;
+    const focused = from === document.activeElement && !props.readOnly;
     for (const k of PROPS) {
       if (!(k in props)) {
         if ((k === "checked" || k === "disabled" || k === "readOnly") && from[k]) from[k] = false;
