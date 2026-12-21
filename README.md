@@ -3,7 +3,7 @@
 Twinkle Oxide is an unofficial Rust and Tauri port of
 [Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray) v1.17.2. It is not the official
 Twinkle Tray. The original is by Xander Frangos and is MIT licensed. This port keeps its behavior,
-settings format, IPC channel names, CSS and translations. Version 1.0.4.
+settings format, IPC channel names, CSS and translations. Version 1.0.5.
 
 ## Features
 
@@ -44,7 +44,7 @@ only when you switch on the UDP server.
 
 ## Install
 
-Download `Twinkle-Oxide-1.0.4-x64-setup.exe` from the
+Download `Twinkle-Oxide-1.0.5-x64-setup.exe` from the
 [latest release](https://github.com/KZ283/twinkle-oxide/releases/latest) and run it. It installs for
 the current user, with no admin rights. Each release lists the SHA-256 checksum of the installer. The exe is not signed, so Windows SmartScreen can show
 "Windows protected your PC": select "More info", then "Run anyway". Uninstall from Windows
