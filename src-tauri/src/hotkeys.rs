@@ -418,18 +418,15 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
             }
             _ => {}
         }
-        // If the panel is not open, show the brightness bar (the overlay). It calls into the
-        // window of the panel, so it runs on its own thread: a window call that waits cannot
-        // stop the hotkeys.
-        // At most one such thread: fast key presses and runs with many actions do not start
-        // one thread each while a window call waits.
+        // Show the brightness bar (the overlay). `overlay_start` does nothing while the panel is
+        // open. It calls into the window of the panel, so it runs on its own thread: a window
+        // call that waits cannot stop the hotkeys. At most one such thread: fast key presses and
+        // runs with many actions do not start one thread each while a window call waits.
         if show_overlay {
             if let Some(pending) = begin_overlay() {
                 thread::spawn(move || {
                     let _pending = pending;
-                    if !crate::panel::is_visible() {
-                        crate::panel::overlay_start(get_app());
-                    }
+                    crate::panel::overlay_start(get_app());
                 });
             }
         }
@@ -451,8 +448,8 @@ mod tests {
         drop(first);
         assert!(begin_doing(t0 + DOING_LIMIT + Duration::from_secs(1)).is_none());
         drop(second);
+        // The guard that this call returns is dropped at once, so `DOING` is clear after the test.
         assert!(begin_doing(t0 + DOING_LIMIT + Duration::from_secs(2)).is_some(), "the end of a run clears the mark");
-        *DOING.lock() = None;
     }
 
     #[test]

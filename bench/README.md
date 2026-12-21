@@ -91,7 +91,7 @@ Most of the memory of the Rust port belongs to the WebView2 processes of the pan
   not change. The app parses this file once at start, so 11 µs has no effect on use.
 - **`opt-level`.** Compared with `opt-level = "s"`, level 3 parsed about 30–45% faster and
   made the exe 1.3 MB larger (4.3 MB to 5.6 MB, measured on an early build with fewer features).
-  The port uses level 3. The release exe of 1.0.1 is 5.7 MB.
+  The port uses level 3. The release exe of 1.0.4 is 5.7 MB.
   A test on 2026-12-20 with `opt-level = "s"` for the dependencies only (Tauri, serde_json and the
   others) made the exe 207 KB smaller (5,950,976 to 5,743,616 bytes, 3.5%). That is too small a
   gain for slower JSON code, so the profile did not change.
