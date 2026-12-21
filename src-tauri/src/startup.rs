@@ -16,6 +16,12 @@ pub fn update_startup_option(open_at_login: bool) {
     if cfg!(debug_assertions) {
         return;
     }
+    // Only the installed copy owns the Run value. A copy that runs from another folder (a build
+    // folder or a download) must not make Windows start that file at login.
+    let Ok(exe) = std::env::current_exe() else { return };
+    if !is_installed_exe(&exe) {
+        return;
+    }
     // Each settings change calls this. Write the registry only when the value changes.
     static LAST: parking_lot::Mutex<Option<bool>> = parking_lot::Mutex::new(None);
     let mut last = LAST.lock();
@@ -35,7 +41,6 @@ pub fn update_startup_option(open_at_login: bool) {
     }
     unsafe {
         if open_at_login {
-            let Ok(exe) = std::env::current_exe() else { return };
             let data = wide(&format!("\"{}\"", exe.display()));
             let _ = RegSetKeyValueW(
                 HKEY_CURRENT_USER,
@@ -48,5 +53,28 @@ pub fn update_startup_option(open_at_login: bool) {
         } else {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()));
         }
+    }
+}
+
+/// True when `exe` is the copy that the installer put on the disk: the uninstaller is in the
+/// same folder, and the path can go into the Run value in quotes.
+fn is_installed_exe(exe: &std::path::Path) -> bool {
+    !exe.to_string_lossy().contains('"') && exe.parent().is_some_and(|dir| dir.join("uninstall.exe").is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_installed_exe_is_started_at_login() {
+        let dir = std::env::temp_dir().join(format!("tt-startup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("twinkle-oxide.exe");
+        assert!(!is_installed_exe(&exe), "a copy without the uninstaller is not the installed app");
+        std::fs::write(dir.join("uninstall.exe"), b"").unwrap();
+        assert!(is_installed_exe(&exe));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

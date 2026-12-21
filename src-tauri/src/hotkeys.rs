@@ -5,7 +5,7 @@
 //! It costs no CPU while no key is pressed.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -249,6 +249,24 @@ fn begin_doing(now: Instant) -> Option<DoingGuard> {
     Some(DoingGuard(now))
 }
 
+/// True while a thread that opens the brightness bar runs.
+static OVERLAY_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Clears `OVERLAY_PENDING` when the thread that opens the brightness bar ends.
+struct OverlayGuard;
+
+impl Drop for OverlayGuard {
+    fn drop(&mut self) {
+        OVERLAY_PENDING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// None while another thread opens the brightness bar. The bar of that thread stays open for
+/// the new key press too (`overlay_start` extends the open time of a bar that shows).
+fn begin_overlay() -> Option<OverlayGuard> {
+    (!OVERLAY_PENDING.swap(true, Ordering::SeqCst)).then_some(OverlayGuard)
+}
+
 static THROTTLE: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static CYCLE: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
 
@@ -403,12 +421,17 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
         // If the panel is not open, show the brightness bar (the overlay). It calls into the
         // window of the panel, so it runs on its own thread: a window call that waits cannot
         // stop the hotkeys.
+        // At most one such thread: fast key presses and runs with many actions do not start
+        // one thread each while a window call waits.
         if show_overlay {
-            thread::spawn(|| {
-                if !crate::panel::is_visible() {
-                    crate::panel::overlay_start(get_app());
-                }
-            });
+            if let Some(pending) = begin_overlay() {
+                thread::spawn(move || {
+                    let _pending = pending;
+                    if !crate::panel::is_visible() {
+                        crate::panel::overlay_start(get_app());
+                    }
+                });
+            }
         }
     }
 }
@@ -430,6 +453,15 @@ mod tests {
         drop(second);
         assert!(begin_doing(t0 + DOING_LIMIT + Duration::from_secs(2)).is_some(), "the end of a run clears the mark");
         *DOING.lock() = None;
+    }
+
+    #[test]
+    fn one_brightness_bar_thread_at_a_time() {
+        let first = begin_overlay().expect("the first key press opens the bar");
+        assert!(begin_overlay().is_none(), "a second press while the first thread waits starts no thread");
+        drop(first);
+        let again = begin_overlay().expect("after the thread ends, a new press opens the bar");
+        drop(again);
     }
 
     #[test]
