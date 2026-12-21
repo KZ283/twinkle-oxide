@@ -161,31 +161,70 @@ pub fn set_menu(app: &App) {
     }
 }
 
+/// Run a tray change on the UI thread and do not wait for it.
+///
+/// From another thread, each Tauri tray call (`set_icon`, `set_tooltip`) waits for the UI thread
+/// without a time limit. A hotkey, the pipe, UDP and the timers change the brightness on worker
+/// threads, so a busy or blocked UI thread stopped them for good. On the UI thread, the job runs
+/// at once.
+fn on_ui_thread(app: &App, job: impl FnOnce(&tauri::AppHandle) + Send + 'static) {
+    let handle = app.handle.clone();
+    let _ = app.handle.run_on_main_thread(move || job(&handle));
+}
+
 pub fn update_icon(app: &App) {
-    let Some(tray) = app.handle.tray_by_id(TRAY_ID) else { return };
     let choice = icon_choice(app);
-    let mut shown = SHOWN_ICON.lock();
-    if shown.as_ref() == Some(&choice) {
-        return;
-    }
-    if let Ok(icon) = Image::from_bytes(icon_bytes(choice.0, &choice.1)) {
-        if tray.set_icon(Some(icon)).is_ok() {
-            *shown = Some(choice);
+    // SHOWN_ICON is locked only on the UI thread. Before, a worker thread kept the lock while
+    // `set_icon` waited for the UI thread, and a tray click on the UI thread waited for the
+    // lock: the two threads waited for each other for good.
+    on_ui_thread(app, move |h| {
+        let Some(tray) = h.tray_by_id(TRAY_ID) else { return };
+        let mut shown = SHOWN_ICON.lock();
+        if shown.as_ref() == Some(&choice) {
+            return;
         }
-    }
+        if let Ok(icon) = Image::from_bytes(icon_bytes(choice.0, &choice.1)) {
+            if tray.set_icon(Some(icon)).is_ok() {
+                *shown = Some(choice);
+            }
+        }
+    });
+}
+
+/// The tray tooltip for the monitors: the mean brightness of the DDC/CI and WMI displays.
+fn tray_percent_text<'a>(monitors: impl IntoIterator<Item = &'a Value>) -> Option<String> {
+    let (sum, n) = monitors.into_iter().fold((0.0, 0), |(s, n), m| match m.get("type").and_then(Value::as_str) {
+        Some("ddcci") | Some("wmi") => (s + m.get("brightness").and_then(Value::as_f64).unwrap_or(0.0), n + 1),
+        _ => (s, n),
+    });
+    (n > 0).then(|| format!("Twinkle Oxide ({}%)", (sum / n as f64).floor() as i64))
 }
 
 /// `setTrayPercent()`
 pub fn set_tray_percent(app: &App) {
-    let Some(tray) = app.handle.tray_by_id(TRAY_ID) else { return };
-    let (sum, n) = app.monitors.lock().values().fold((0.0, 0), |(s, n), m| {
-        match m.get("type").and_then(Value::as_str) {
-            Some("ddcci") | Some("wmi") => (s + m.get("brightness").and_then(Value::as_f64).unwrap_or(0.0), n + 1),
-            _ => (s, n),
+    let Some(text) = tray_percent_text(app.monitors.lock().values()) else { return };
+    on_ui_thread(app, move |h| {
+        if let Some(tray) = h.tray_by_id(TRAY_ID) {
+            let _ = tray.set_tooltip(Some(text));
         }
     });
-    if n > 0 {
-        let avg = (sum / n as f64).floor() as i64;
-        let _ = tray.set_tooltip(Some(format!("Twinkle Oxide ({avg}%)")));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn tooltip_shows_the_mean_of_ddcci_and_wmi_displays() {
+        let list = [
+            json!({ "type": "ddcci", "brightness": 40 }),
+            json!({ "type": "wmi", "brightness": 61 }),
+            json!({ "type": "none", "brightness": 100 }),
+            json!({ "type": "studio-display", "brightness": 0 }),
+        ];
+        assert_eq!(tray_percent_text(&list).as_deref(), Some("Twinkle Oxide (50%)"));
+        assert_eq!(tray_percent_text(&[json!({ "type": "none" })]), None);
+        assert_eq!(tray_percent_text(&[]), None);
     }
 }
