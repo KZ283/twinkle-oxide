@@ -5,8 +5,6 @@ src-tauri/gen/
 # Extracted files of the original app (reference only, not ours to publish)
 reference/
 
-.playwright-mcp/
-
 # Local screenshots (they show machine-specific monitor IDs)
 .shots/
 
