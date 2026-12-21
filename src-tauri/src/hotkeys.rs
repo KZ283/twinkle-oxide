@@ -5,7 +5,7 @@
 //! It costs no CPU while no key is pressed.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -216,7 +216,39 @@ fn key_code(name: &str) -> Option<u32> {
 
 // ---------------------------------------------------------------- doHotkey
 
-static DOING: AtomicBool = AtomicBool::new(false);
+/// The start time of the hotkey that runs now. While it runs, other hotkeys wait, as in the
+/// original. A run that takes longer than `DOING_LIMIT` (a DDC/CI read or a window call that
+/// does not return) no longer blocks the next key press: before this limit, one blocked run
+/// stopped all hotkeys until the app was started again.
+static DOING: Mutex<Option<Instant>> = Mutex::new(None);
+const DOING_LIMIT: Duration = Duration::from_secs(5);
+
+/// Clears `DOING` when the run ends, also on an early return. A run that went past the limit
+/// does not clear the mark of a newer run.
+struct DoingGuard(Instant);
+
+impl Drop for DoingGuard {
+    fn drop(&mut self) {
+        let mut d = DOING.lock();
+        if *d == Some(self.0) {
+            *d = None;
+        }
+    }
+}
+
+/// Mark the start of a run. None if another run started less than `DOING_LIMIT` ago.
+fn begin_doing(now: Instant) -> Option<DoingGuard> {
+    let mut d = DOING.lock();
+    if let Some(start) = *d {
+        if now.duration_since(start) < DOING_LIMIT {
+            return None;
+        }
+        crate::dlog!("hotkeys", "The last hotkey did not end in {} s. Run the new one.", DOING_LIMIT.as_secs());
+    }
+    *d = Some(now);
+    Some(DoingGuard(now))
+}
+
 static THROTTLE: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static CYCLE: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
 
@@ -269,14 +301,12 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
     {
         let mut t = THROTTLE.lock();
         let t = t.get_or_insert_with(HashMap::new);
-        if DOING.load(Ordering::SeqCst) || t.get(id).is_some_and(|last| last.elapsed() < Duration::from_millis(100)) {
+        if t.get(id).is_some_and(|last| last.elapsed() < Duration::from_millis(100)) {
             return;
         }
         t.insert(id.to_string(), Instant::now());
     }
-    if DOING.swap(true, Ordering::SeqCst) {
-        return;
-    }
+    let Some(_doing) = begin_doing(Instant::now()) else { return };
     a.set_recently_interacted();
     let settings = a.settings.get();
     let mut show_overlay = false;
@@ -370,17 +400,37 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
             }
             _ => {}
         }
-        // If the panel is not open, show the brightness bar (the overlay).
-        if show_overlay && !crate::panel::is_visible() {
-            crate::panel::overlay_start(a);
+        // If the panel is not open, show the brightness bar (the overlay). It calls into the
+        // window of the panel, so it runs on its own thread: a window call that waits cannot
+        // stop the hotkeys.
+        if show_overlay {
+            thread::spawn(|| {
+                if !crate::panel::is_visible() {
+                    crate::panel::overlay_start(get_app());
+                }
+            });
         }
     }
-    DOING.store(false, Ordering::SeqCst);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blocked_hotkey_run_blocks_others_for_5_s_only() {
+        let t0 = Instant::now();
+        let first = begin_doing(t0).expect("the first run starts");
+        assert!(begin_doing(t0 + Duration::from_secs(1)).is_none(), "a second key waits while the first runs");
+        // The first run does not end. After the limit, a new run starts.
+        let second = begin_doing(t0 + DOING_LIMIT + Duration::from_millis(1)).expect("the run after the limit starts");
+        // The late end of the first run keeps the mark of the second run.
+        drop(first);
+        assert!(begin_doing(t0 + DOING_LIMIT + Duration::from_secs(1)).is_none());
+        drop(second);
+        assert!(begin_doing(t0 + DOING_LIMIT + Duration::from_secs(2)).is_some(), "the end of a run clears the mark");
+        *DOING.lock() = None;
+    }
 
     #[test]
     fn accelerators_parse_like_electron() {

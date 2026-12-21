@@ -193,6 +193,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 }
                 WTS_SESSION_UNLOCK => {
                     crate::dlog!("events", "Event: unlock-screen");
+                    crate::hotkeys::apply();
                     if RECENTLY_WOKE.is_pending() {
                         if !setting(a, "disableAutoRefresh") {
                             handle_metrics_change(a, "unlock-screen");
@@ -278,6 +279,8 @@ fn on_power_setting(a: &App, guid: GUID, data: u32) {
 /// `powerMonitor.on("resume")` (both handlers of the original).
 fn on_resume(a: &App) {
     crate::dlog!("events", "Event: resume");
+    // Register the hotkeys again. Another app can take a key while the PC sleeps.
+    crate::hotkeys::apply();
     if setting(a, "restartOnWake") {
         a.handle.restart();
     }
