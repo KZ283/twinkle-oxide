@@ -687,6 +687,7 @@ impl App {
         } else if mtype == "studio-display" {
             monitor["brightness"] = json!(level);
             monitor["brightnessRaw"] = json!(normalized);
+            self.thread.send(Cmd::Brightness { id: Some(id.clone()), brightness: normalized });
         } else if mtype == "wmi" {
             *self.ignore_brightness_event_until.lock() = Some(Instant::now() + Duration::from_millis(500));
             monitor["brightness"] = json!(level);

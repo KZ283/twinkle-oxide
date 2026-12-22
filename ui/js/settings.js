@@ -849,8 +849,15 @@
 
   const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: true, value: 0, values: [0], id: uuid() });
   // An action with no display selected changes all displays (`action_uses_all` in hotkeys.rs),
-  // so the "All displays" box shows a check mark for it.
-  const usesAllMonitors = (action) => !!action.allMonitors || !Object.values(action.monitors || {}).some(Boolean);
+  // so the "All displays" box shows a check mark for it. The power mode and typed VCP codes
+  // always need a selection.
+  const usesAllMonitors = (action) => {
+    if (action.allMonitors) return true;
+    const target = typeof action.target === "string" ? action.target : "brightness";
+    if (!["brightness", "sdr", "contrast", "volume"].includes(target)) return false;
+    const m = action.monitors;
+    return !(m && typeof m === "object" && !Array.isArray(m) && Object.values(m).some(Boolean));
+  };
 
   function hotkeysChanged() {
     const hotkeys = (S.raw.hotkeys || []).slice();
