@@ -847,10 +847,20 @@
     return key;
   }
 
-  const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: true, value: 0, values: [0], id: uuid() });
+  const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: true, value: 50, values: [50], id: uuid() });
   // An action with no display selected changes all displays (`action_uses_all` in hotkeys.rs),
-  // so the "All displays" box shows a check mark for it.
-  const usesAllMonitors = (action) => !!action.allMonitors || !Object.values(action.monitors || {}).some(Boolean);
+  // so the "All displays" box shows a check mark for it. The power mode, typed VCP codes
+  // and a level of 0 need a selection or "All displays".
+  const usesAllMonitors = (action) => {
+    if (action.allMonitors) return true;
+    const zero = (v) => !(parseInt(v, 10) > 0);
+    if (action.type === "set" && zero(action.value)) return false;
+    if (action.type === "cycle" && (!Array.isArray(action.values) || action.values.every(zero))) return false;
+    const target = typeof action.target === "string" ? action.target : "brightness";
+    if (!["brightness", "sdr", "contrast", "volume"].includes(target)) return false;
+    const m = action.monitors;
+    return !(m && typeof m === "object" && !Array.isArray(m) && Object.values(m).some(Boolean));
+  };
 
   function hotkeysChanged() {
     const hotkeys = (S.raw.hotkeys || []).slice();
@@ -885,12 +895,17 @@
         (action.values || []).map((value, idx2) => h("div", { className: "hotkey-value", "data-key": String(idx2) },
           valueInput(value, (v) => { action.values[idx2] = v; onChange(); }),
           idx2 ? h("input", { type: "button", className: "button", value: T.t("GENERIC_DELETE"), onClick: () => { action.values.splice(idx2, 1); onChange(); } }) : null)),
-        h("p", null, h("a", { className: "button button-primary", onClick: () => { if (!action.values) action.values = []; action.values.push(0); onChange(); } }, "+ " + T.t("SETTINGS_HOTKEY_ADD_VALUE")))));
+        h("p", null, h("a", { className: "button button-primary", onClick: () => { if (!action.values) action.values = []; action.values.push(50); onChange(); } }, "+ " + T.t("SETTINGS_HOTKEY_ADD_VALUE")))));
       return [
         h("div", { className: "input-row hotkey-action-type" }, h("div", { className: "field" },
           h("label", null, T.t("SETTINGS_HOTKEY_TARGET")),
           select(selectValue, [["brightness", T.t("PANEL_LABEL_BRIGHTNESS")], ["contrast", T.t("PANEL_LABEL_CONTRAST")], ["volume", T.t("PANEL_LABEL_VOLUME")], ["vcp", T.t("SETTINGS_FEATURES_ADD_VCP")], ["sdr", T.t("SETTINGS_FEATURES_SDR_BRIGHTNESS")]],
-            (e) => { action.target = e.target.value === "vcp" ? "" : e.target.value; onChange(); }))),
+            (e) => {
+              action.target = e.target.value === "vcp" ? "" : e.target.value;
+              // A typed code can be a reset: the user must select "All displays" for it.
+              if (!action.target) action.allMonitors = false;
+              onChange();
+            }))),
         h("div", { className: "input-row hotkey-action-code", style: { display: selectValue === "vcp" ? "block" : "none" } }, h("div", { className: "field" },
           h("label", null, T.t("SETTINGS_FEATURES_ADD_VCP")),
           h("input", { type: "text", maxlength: 6, value: action.target ?? "", placeholder: T.t("SETTINGS_FEATURES_ADD_PLACEHOLDER"), onInput: (e) => { action.target = e.target.value; onChange(); } }))),
@@ -907,7 +922,8 @@
             h("div", { className: "feature-toggle-row" },
               h("input", { type: "checkbox", checked: usesAllMonitors(action), "data-checked": usesAllMonitors(action) ? "true" : "false", onChange: (e) => {
                 action.allMonitors = e.target.checked;
-                // Without a selection, start the list with each display selected.
+                // Without a selection, start the list with each display selected (not for the
+                // actions that need a selection: their list starts empty).
                 if (!e.target.checked && usesAllMonitors(action)) {
                   action.monitors = Object.fromEntries(monitorList().filter((m) => m.type !== "none").map((m) => [m.id, true]));
                 }

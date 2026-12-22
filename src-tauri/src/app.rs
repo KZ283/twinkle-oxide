@@ -684,10 +684,12 @@ impl App {
                 }
                 self.thread.send(Cmd::Vcp { monitor: hwid.join("#"), code, value: level.trunc() });
             }
-        } else if mtype == "studio-display" {
+        } else if mtype == "studio-display" && vcp == "brightness" {
+            // Only the brightness: a contrast or volume level must not change it.
             monitor["brightness"] = json!(level);
             monitor["brightnessRaw"] = json!(normalized);
-        } else if mtype == "wmi" {
+            self.thread.send(Cmd::Brightness { id: Some(id.clone()), brightness: normalized });
+        } else if mtype == "wmi" && vcp == "brightness" {
             *self.ignore_brightness_event_until.lock() = Some(Instant::now() + Duration::from_millis(500));
             monitor["brightness"] = json!(level);
             monitor["brightnessRaw"] = json!(normalized);

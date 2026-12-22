@@ -310,14 +310,36 @@ fn target_vcp(target: &str) -> Option<u32> {
 
 /// True if the action changes all displays: "All displays" is on, or no display is selected.
 /// The original does nothing without a selection, so such a hotkey looks broken.
+/// The power mode and typed VCP codes (0x04 is a factory reset) need a selection or "All
+/// displays". So does a level of 0: older versions started each new action with "set to 0", so an
+/// unfinished hotkey would make all displays dark.
 fn action_uses_all(action: &Value) -> bool {
     truthy(action.get("allMonitors"))
-        || !action.get("monitors").and_then(Value::as_object).is_some_and(|m| m.values().any(|v| truthy(Some(v))))
+        || (is_level_target(action)
+            && !only_sets_zero(action)
+            && !action.get("monitors").and_then(Value::as_object).is_some_and(|m| m.values().any(|v| truthy(Some(v)))))
 }
 
-fn read_vcp(a: &App, monitor_id: &str, code: u32) -> f64 {
+/// True for the targets with a harmless level: not the power mode and not a typed VCP code.
+fn is_level_target(action: &Value) -> bool {
+    let target = action.get("target").and_then(Value::as_str).unwrap_or("brightness");
+    matches!(target, "brightness" | "sdr" | "contrast" | "volume")
+}
+
+/// True if a "set" or "cycle" action has no level above 0. A bad value counts as 0.
+fn only_sets_zero(action: &Value) -> bool {
+    let zero = |v: &Value| js_int(v).unwrap_or(0) <= 0;
+    match action.get("type").and_then(Value::as_str) {
+        Some("set") => action.get("value").is_none_or(zero),
+        Some("cycle") => action.get("values").and_then(Value::as_array).is_none_or(|l| l.iter().all(zero)),
+        _ => false,
+    }
+}
+
+/// The current value of a VCP code. None if the display does not answer.
+fn read_vcp(a: &App, monitor_id: &str, code: u32) -> Option<f64> {
     let v = a.thread.get_vcp(monitor_id, code);
-    v.get(0).and_then(Value::as_f64).or_else(|| v.as_f64()).unwrap_or(0.0)
+    v.get(0).and_then(Value::as_f64).or_else(|| v.as_f64())
 }
 
 /// `doHotkey()`
@@ -355,7 +377,7 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
             "set" | "offset" | "cycle" => {
                 let target = action.get("target").and_then(Value::as_str).unwrap_or("brightness");
                 let all = action_uses_all(action)
-                    || (truthy(settings.get("linkedLevelsActive")) && !truthy(settings.get("hotkeysBreakLinkedLevels")));
+                    || (is_level_target(action) && truthy(settings.get("linkedLevelsActive")) && !truthy(settings.get("hotkeysBreakLinkedLevels")));
                 let monitors: Vec<Value> = a.monitors.lock().values().cloned().collect();
                 let mut changes: Vec<(String, String, f64)> = Vec::new(); // id, key, value
                 for m in &monitors {
@@ -368,12 +390,19 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
                         continue;
                     }
                     let current = || match target {
-                        "brightness" => m.get("brightness").and_then(Value::as_f64).unwrap_or(0.0),
-                        "sdr" => m.get("sdrLevel").and_then(Value::as_f64).unwrap_or(0.0),
-                        t => target_vcp(t).map(|c| read_vcp(a, &mid, c)).unwrap_or(0.0),
+                        "brightness" => m.get("brightness").and_then(Value::as_f64),
+                        "sdr" => m.get("sdrLevel").and_then(Value::as_f64),
+                        t => target_vcp(t).and_then(|c| read_vcp(a, &mid, c)),
                     };
                     let value = match kind {
-                        "offset" => current() + js_int(action.get("value").unwrap_or(&Value::Null)).unwrap_or(0) as f64,
+                        "offset" => {
+                            // Without the current value, an offset would write a wrong level.
+                            let Some(now) = current() else {
+                                crate::dlog!("hotkeys", "No current value of {target} for {mid}. Skip the offset.");
+                                continue;
+                            };
+                            now + js_int(action.get("value").unwrap_or(&Value::Null)).unwrap_or(0) as f64
+                        }
                         "cycle" => {
                             let Some(values) = action.get("values").and_then(Value::as_array).filter(|v| !v.is_empty()) else {
                                 break;
@@ -489,6 +518,31 @@ mod tests {
         assert!(action_uses_all(&json!({})), "no list at all");
         assert!(action_uses_all(&json!({ "allMonitors": true, "monitors": { "a": true } })));
         assert!(!action_uses_all(&json!({ "allMonitors": false, "monitors": { "a": true, "b": false } })));
+        assert!(action_uses_all(&json!({ "target": "contrast", "monitors": {} })));
+    }
+
+    #[test]
+    fn a_level_of_zero_needs_a_selected_display() {
+        let all = |kind: &str, value: Value, values: Value| {
+            action_uses_all(&json!({ "type": kind, "target": "brightness", "monitors": {}, "value": value, "values": values }))
+        };
+        assert!(!all("set", json!(0), json!([0])), "the old default action");
+        assert!(!all("set", json!("0"), json!([])));
+        assert!(!all("set", json!("bad"), json!([])));
+        assert!(!all("set", json!("-5"), json!([])), "a negative level becomes 0");
+        assert!(!all("cycle", json!(50), json!([0, "0"])));
+        assert!(all("set", json!("50"), json!([0])));
+        assert!(all("cycle", json!(0), json!([0, 50])));
+        assert!(all("offset", json!("-5"), json!([0])));
+        assert!(action_uses_all(&json!({ "type": "set", "value": 0, "allMonitors": true })), "\"All displays\" is on");
+    }
+
+    #[test]
+    fn power_and_typed_codes_need_a_selected_display() {
+        for target in ["powerState", "0x04", "4", ""] {
+            assert!(!action_uses_all(&json!({ "target": target, "allMonitors": false, "monitors": {} })), "{target}");
+            assert!(action_uses_all(&json!({ "target": target, "allMonitors": true, "monitors": {} })), "{target}");
+        }
     }
 
     #[test]
