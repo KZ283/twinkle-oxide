@@ -847,7 +847,10 @@
     return key;
   }
 
-  const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: false, value: 0, values: [0], id: uuid() });
+  const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: true, value: 0, values: [0], id: uuid() });
+  // An action with no display selected changes all displays (`action_uses_all` in hotkeys.rs),
+  // so the "All displays" box shows a check mark for it.
+  const usesAllMonitors = (action) => !!action.allMonitors || !Object.values(action.monitors || {}).some(Boolean);
 
   function hotkeysChanged() {
     const hotkeys = (S.raw.hotkeys || []).slice();
@@ -859,7 +862,7 @@
   function ActionItem(action, title, onChange, onDelete) {
     const showDisplaysList = action.type != "off" && action.type != "refresh";
     const monitorsList = () => {
-      if (action.allMonitors) return null;
+      if (usesAllMonitors(action)) return null;
       if (!hasMonitors()) return h("div", { className: "no-displays-message option-description", style: { lineHeight: "1.35" } }, T.t("GENERIC_NO_COMPATIBLE_DISPLAYS"));
       return monitorList().filter((m) => m.type !== "none").map((monitor) => h("div", { className: "feature-toggle-row", "data-key": monitor.key },
         h("input", { type: "checkbox", checked: !!action.monitors?.[monitor.id], "data-checked": action.monitors?.[monitor.id] ? "true" : "false", onChange: (e) => {
@@ -902,7 +905,14 @@
         h("div", { className: "hotkey-monitors-list", style: { display: showDisplaysList ? "block" : "none" } },
           h("div", { className: "input-row" }, h("div", { className: "field" },
             h("div", { className: "feature-toggle-row" },
-              h("input", { type: "checkbox", checked: !!action.allMonitors, "data-checked": action.allMonitors ? "true" : "false", onChange: (e) => { action.allMonitors = e.target.checked; onChange(); } }),
+              h("input", { type: "checkbox", checked: usesAllMonitors(action), "data-checked": usesAllMonitors(action) ? "true" : "false", onChange: (e) => {
+                action.allMonitors = e.target.checked;
+                // Without a selection, start the list with each display selected.
+                if (!e.target.checked && usesAllMonitors(action)) {
+                  action.monitors = Object.fromEntries(monitorList().filter((m) => m.type !== "none").map((m) => [m.id, true]));
+                }
+                onChange();
+              } }),
               h("div", { className: "feature-toggle-label" }, T.t("GENERIC_ALL_DISPLAYS"))),
             monitorsList()))),
         h("div", { className: "hotkey-action-fields" },

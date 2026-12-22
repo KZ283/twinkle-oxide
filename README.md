@@ -3,7 +3,7 @@
 Twinkle Oxide is an unofficial Rust and Tauri port of
 [Twinkle Tray](https://github.com/xanderfrangos/twinkle-tray) v1.17.2. It is not the official
 Twinkle Tray. The original is by Xander Frangos and is MIT licensed. This port keeps its behavior,
-settings format, IPC channel names, CSS and translations. Version 1.0.5.
+settings format, IPC channel names, CSS and translations. Version 1.0.6.
 
 ## Features
 
@@ -27,7 +27,8 @@ settings format, IPC channel names, CSS and translations. Version 1.0.5.
   bar and the mica background. The window exists only while it is open.
 - Hotkeys and the brightness overlay. The overlay shows over windowed and borderless fullscreen
   apps. Caution: no normal window can show over an app in exclusive fullscreen (DirectX), so the
-  overlay cannot show there.
+  overlay cannot show there. A hotkey with no selected display changes all displays (in the
+  original, it does nothing).
 - Time-of-day adjustments (fixed times or sun times), idle dimming, and app profiles.
 - Display, power and session events (wake, unlock, display changes, theme changes).
 - The intro window, the DDC/CI method test ("auto") and the command-line arguments of the
@@ -44,7 +45,7 @@ only when you switch on the UDP server.
 
 ## Install
 
-Download `Twinkle-Oxide-1.0.5-x64-setup.exe` from the
+Download `Twinkle-Oxide-1.0.6-x64-setup.exe` from the
 [latest release](https://github.com/KZ283/twinkle-oxide/releases/latest) and run it. It installs for
 the current user, with no admin rights. Each release lists the SHA-256 checksum of the installer. The exe is not signed, so Windows SmartScreen can show
 "Windows protected your PC": select "More info", then "Run anyway". Uninstall from Windows
