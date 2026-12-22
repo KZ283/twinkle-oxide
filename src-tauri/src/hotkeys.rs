@@ -308,6 +308,13 @@ fn target_vcp(target: &str) -> Option<u32> {
     }
 }
 
+/// True if the action changes all displays: "All displays" is on, or no display is selected.
+/// The original does nothing without a selection, so such a hotkey looks broken.
+fn action_uses_all(action: &Value) -> bool {
+    truthy(action.get("allMonitors"))
+        || !action.get("monitors").and_then(Value::as_object).is_some_and(|m| m.values().any(|v| truthy(Some(v))))
+}
+
 fn read_vcp(a: &App, monitor_id: &str, code: u32) -> f64 {
     let v = a.thread.get_vcp(monitor_id, code);
     v.get(0).and_then(Value::as_f64).or_else(|| v.as_f64()).unwrap_or(0.0)
@@ -347,7 +354,7 @@ fn do_hotkey(a: &App, id: &str, hk: &Value) {
             }
             "set" | "offset" | "cycle" => {
                 let target = action.get("target").and_then(Value::as_str).unwrap_or("brightness");
-                let all = truthy(action.get("allMonitors"))
+                let all = action_uses_all(action)
                     || (truthy(settings.get("linkedLevelsActive")) && !truthy(settings.get("hotkeysBreakLinkedLevels")));
                 let monitors: Vec<Value> = a.monitors.lock().values().cloned().collect();
                 let mut changes: Vec<(String, String, f64)> = Vec::new(); // id, key, value
@@ -473,6 +480,15 @@ mod tests {
         assert_eq!(parse_accelerator("A+B"), None, "two keys");
         assert_eq!(parse_accelerator("F25"), None);
         assert_eq!(parse_accelerator(""), None);
+    }
+
+    #[test]
+    fn an_action_without_a_selected_display_uses_all() {
+        assert!(action_uses_all(&json!({ "allMonitors": false, "monitors": {} })));
+        assert!(action_uses_all(&json!({ "allMonitors": false, "monitors": { "a": false } })));
+        assert!(action_uses_all(&json!({})), "no list at all");
+        assert!(action_uses_all(&json!({ "allMonitors": true, "monitors": { "a": true } })));
+        assert!(!action_uses_all(&json!({ "allMonitors": false, "monitors": { "a": true, "b": false } })));
     }
 
     #[test]
