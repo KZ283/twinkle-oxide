@@ -1,6 +1,6 @@
 [package]
 name = "twinkle-oxide"
-version = "1.0.5"
+version = "1.0.6"
 description = "Twinkle Oxide: an unofficial Rust port of Twinkle Tray. Manage the brightness of monitors from your system tray."
 authors = ["Xander Frangos (original Twinkle Tray)", "Twinkle Oxide contributors"]
 license = "MIT"
