@@ -311,11 +311,24 @@ fn target_vcp(target: &str) -> Option<u32> {
 /// True if the action changes all displays: "All displays" is on, or no display is selected.
 /// The original does nothing without a selection, so such a hotkey looks broken.
 /// The power mode and typed VCP codes (0x04 is a factory reset) always need a selection.
+/// So does a level of 0: older versions started each new action with "set to 0", so an
+/// unfinished hotkey would make all displays dark.
 fn action_uses_all(action: &Value) -> bool {
     let target = action.get("target").and_then(Value::as_str).unwrap_or("brightness");
     truthy(action.get("allMonitors"))
         || (matches!(target, "brightness" | "sdr" | "contrast" | "volume")
+            && !only_sets_zero(action)
             && !action.get("monitors").and_then(Value::as_object).is_some_and(|m| m.values().any(|v| truthy(Some(v)))))
+}
+
+/// True if a "set" or "cycle" action has no level other than 0. A bad value counts as 0.
+fn only_sets_zero(action: &Value) -> bool {
+    let zero = |v: &Value| js_int(v).unwrap_or(0) == 0;
+    match action.get("type").and_then(Value::as_str) {
+        Some("set") => action.get("value").is_none_or(zero),
+        Some("cycle") => action.get("values").and_then(Value::as_array).is_none_or(|l| l.iter().all(zero)),
+        _ => false,
+    }
 }
 
 /// The current value of a VCP code. None if the display does not answer.
@@ -501,6 +514,21 @@ mod tests {
         assert!(action_uses_all(&json!({ "allMonitors": true, "monitors": { "a": true } })));
         assert!(!action_uses_all(&json!({ "allMonitors": false, "monitors": { "a": true, "b": false } })));
         assert!(action_uses_all(&json!({ "target": "contrast", "monitors": {} })));
+    }
+
+    #[test]
+    fn a_level_of_zero_needs_a_selected_display() {
+        let all = |kind: &str, value: Value, values: Value| {
+            action_uses_all(&json!({ "type": kind, "target": "brightness", "monitors": {}, "value": value, "values": values }))
+        };
+        assert!(!all("set", json!(0), json!([0])), "the old default action");
+        assert!(!all("set", json!("0"), json!([])));
+        assert!(!all("set", json!("bad"), json!([])));
+        assert!(!all("cycle", json!(50), json!([0, "0"])));
+        assert!(all("set", json!("50"), json!([0])));
+        assert!(all("cycle", json!(0), json!([0, 50])));
+        assert!(all("offset", json!("-5"), json!([0])));
+        assert!(action_uses_all(&json!({ "type": "set", "value": 0, "allMonitors": true })), "\"All displays\" is on");
     }
 
     #[test]

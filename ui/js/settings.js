@@ -847,12 +847,15 @@
     return key;
   }
 
-  const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: true, value: 0, values: [0], id: uuid() });
+  const defaultAction = () => ({ type: "set", target: "brightness", monitors: {}, allMonitors: true, value: 50, values: [50], id: uuid() });
   // An action with no display selected changes all displays (`action_uses_all` in hotkeys.rs),
-  // so the "All displays" box shows a check mark for it. The power mode and typed VCP codes
-  // always need a selection.
+  // so the "All displays" box shows a check mark for it. The power mode, typed VCP codes
+  // and a level of 0 always need a selection.
   const usesAllMonitors = (action) => {
     if (action.allMonitors) return true;
+    const zero = (v) => !parseInt(v, 10);
+    if (action.type === "set" && zero(action.value)) return false;
+    if (action.type === "cycle" && (!Array.isArray(action.values) || action.values.every(zero))) return false;
     const target = typeof action.target === "string" ? action.target : "brightness";
     if (!["brightness", "sdr", "contrast", "volume"].includes(target)) return false;
     const m = action.monitors;
@@ -892,7 +895,7 @@
         (action.values || []).map((value, idx2) => h("div", { className: "hotkey-value", "data-key": String(idx2) },
           valueInput(value, (v) => { action.values[idx2] = v; onChange(); }),
           idx2 ? h("input", { type: "button", className: "button", value: T.t("GENERIC_DELETE"), onClick: () => { action.values.splice(idx2, 1); onChange(); } }) : null)),
-        h("p", null, h("a", { className: "button button-primary", onClick: () => { if (!action.values) action.values = []; action.values.push(0); onChange(); } }, "+ " + T.t("SETTINGS_HOTKEY_ADD_VALUE")))));
+        h("p", null, h("a", { className: "button button-primary", onClick: () => { if (!action.values) action.values = []; action.values.push(50); onChange(); } }, "+ " + T.t("SETTINGS_HOTKEY_ADD_VALUE")))));
       return [
         h("div", { className: "input-row hotkey-action-type" }, h("div", { className: "field" },
           h("label", null, T.t("SETTINGS_HOTKEY_TARGET")),
